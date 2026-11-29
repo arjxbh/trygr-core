@@ -26,6 +26,7 @@ export interface Trigger {
   action: string; // action to be performed
   actionValue: string | number; // value associated with action
   durationSeconds?: number; // turn the target off this long after a device event
+  nightOnly?: boolean; // require the local solar window to be nighttime
   chainDeviceId?: string; // next trigger to perform when this is complete
   notify: string[];
 }
@@ -127,6 +128,13 @@ export class TriggerService {
     const id = this.#createTriggerId(trigger.triggerType);
     this.db.set(id, trigger);
     return id;
+  };
+
+  updateTrigger = (triggerId: string, trigger: Trigger) => {
+    if (!this.db.all().some((entry: FSDbEntry) => entry.ID === triggerId))
+      return false;
+    this.db.set(triggerId, trigger);
+    return true;
   };
 
   deleteTrigger = (triggerId: string) => {
@@ -236,6 +244,7 @@ export class TriggerService {
           (entry.data.durationSeconds ?? 0) > 0,
       );
     for (const entry of matches) {
+      if (entry.data.nightOnly && !this.getSolarWindow()?.nighttime) continue;
       const target = await this.resolveAction(entry.data.affectedDeviceId);
       if (target)
         await this.runMotionTimer(

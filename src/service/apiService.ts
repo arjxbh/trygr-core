@@ -25,6 +25,7 @@ const triggerSchema = joi.object<Trigger>({
   action: joi.string().alphanum().required(),
   actionValue: [joi.string().alphanum(), joi.number()],
   durationSeconds: joi.number().integer().min(1).max(86400),
+  nightOnly: joi.boolean(),
 });
 
 export class ApiService {
@@ -123,6 +124,25 @@ export class ApiService {
 
       const newTriggerId = this.triggers.createTrigger(validation.value);
       ctx.body = { id: newTriggerId };
+    });
+    this.router.put('update-trigger', '/trigger/:id', koaBody(), (ctx) => {
+      if (!/^[A-Za-z]+:\d{4}$/.test(ctx.params.id)) {
+        ctx.status = 400;
+        ctx.body = { status: 'invalid_trigger_id' };
+        return;
+      }
+      const validation = triggerSchema.validate(ctx.request.body);
+      if (validation.error) {
+        ctx.status = 400;
+        ctx.body = validation.error;
+        return;
+      }
+      if (!this.triggers.updateTrigger(ctx.params.id, validation.value)) {
+        ctx.status = 404;
+        ctx.body = { status: 'trigger_not_found' };
+        return;
+      }
+      ctx.body = { id: ctx.params.id };
     });
   };
 }

@@ -83,6 +83,7 @@ async function rules() {
         const entries = [
           ['Condition', r.condition],
           ['When', r.value],
+          ['Only at night', r.nightOnly ? 'Yes' : undefined],
           ['Action', r.action],
           ['Target', names.get(r.target) || r.target],
           ['Action value', r.actionValue],
