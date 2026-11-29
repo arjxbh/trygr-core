@@ -14,6 +14,7 @@ const triggerSchema = joi.object<Trigger>({
     .alternatives()
     .try(
       joi.string().alphanum(),
+      joi.string().valid('ecoflow:river2'),
       joi.string().pattern(brmeshTarget),
       joi.string().pattern(/^matter:\d{1,20}:\d{1,5}$/),
       joi.string().pattern(/^kasa-name:.{1,100}$/),
@@ -30,12 +31,18 @@ export class ApiService {
   router: router;
   triggers: TriggerService;
   logger: Logger;
+  private ecoflow: EcoFlowWrapper;
 
-  constructor(triggers: TriggerService, port?: number) {
+  constructor(
+    triggers: TriggerService,
+    port?: number,
+    ecoflow = new EcoFlowWrapper(),
+  ) {
     this.logger = getLogger('API');
     this.app = new koa();
     this.router = new router();
     this.triggers = triggers;
+    this.ecoflow = ecoflow;
 
     this.#createRoutes();
 
@@ -61,11 +68,23 @@ export class ApiService {
         ctx.body = { status };
       }
     });
-    const ecoflow = new EcoFlowWrapper();
     this.router.get('/ecoflow', async (ctx) => {
-      const snapshot = await ecoflow.snapshot();
+      const snapshot = await this.ecoflow.snapshot();
       ctx.status = snapshot.status === 'ready' ? 200 : 503;
       ctx.body = snapshot;
+    });
+    this.router.post('/ecoflow/river2/:action', async (ctx) => {
+      const action = ctx.params.action;
+      if (!['status', 'turnOn', 'turnOff'].includes(action)) {
+        ctx.status = 400;
+        ctx.body = { status: 'invalid_action' };
+        return;
+      }
+      const result = await this.ecoflow.controlRiver2(
+        action as 'status' | 'turnOn' | 'turnOff',
+      );
+      ctx.status = result.status === 'ready' ? 200 : 503;
+      ctx.body = result;
     });
     this.router.get('/solar', (ctx) => {
       const solar = this.triggers.getSolarWindow();

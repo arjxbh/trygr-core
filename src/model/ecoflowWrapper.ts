@@ -1,4 +1,7 @@
 import { createHmac, randomInt } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import axios from 'axios';
 import { readSetting } from '../config/secrets';
 
@@ -92,6 +95,76 @@ async function readStations(access: string, secret: string, host: string) {
 export class EcoFlowWrapper {
   private pending?: ReturnType<EcoFlowWrapper['refresh']>;
   private expires = 0;
+  private async river2(action: 'status' | 'turnOn' | 'turnOff') {
+    const accessKey = readSetting('ECOFLOW_ACCESS_KEY');
+    const secretKey = readSetting('ECOFLOW_SECRET_KEY');
+    const email = readSetting('ECOFLOW_EMAIL');
+    const password = readSetting('ECOFLOW_PASSWORD');
+    if (!accessKey || !secretKey || !email || !password)
+      return { status: 'credentials_required' };
+    const root = join(__dirname, '../..');
+    const python =
+      process.env.TRYGR_ECOFLOW_PYTHON || join(root, 'eufy-env/bin/python');
+    const interpreter = existsSync(python)
+      ? python
+      : join(root, 'eufy-env/bin/python');
+    try {
+      const { stdout } = await new Promise<{ stdout: string }>(
+        (resolve, reject) => {
+          const child = execFile(
+            interpreter,
+            [join(root, 'scripts/ecoflow_river2.py')],
+            { timeout: 90000, killSignal: 'SIGKILL' },
+            (error, output) => {
+              if (error)
+                return reject(Error('EcoFlow account adapter unavailable'));
+              resolve({ stdout: output });
+            },
+          );
+          child.stdin?.on('error', () =>
+            reject(Error('EcoFlow account adapter unavailable')),
+          );
+          child.stdin?.end(
+            JSON.stringify({
+              action,
+              accessKey,
+              secretKey,
+              email,
+              password,
+              region: readSetting('ECOFLOW_REGION') || 'global',
+              deviceName: readSetting('ECOFLOW_RIVER2_NAME') || 'RIVER 2-2806',
+            }),
+          );
+        },
+      );
+      return JSON.parse(stdout) as {
+        status: string;
+        device?: string;
+        acEnabled?: boolean;
+      };
+    } catch {
+      return { status: 'adapter_unavailable' };
+    }
+  }
+
+  async controlRiver2(action: 'status' | 'turnOn' | 'turnOff') {
+    return this.river2(action);
+  }
+
+  async performRiver2Action(action: string) {
+    if (action !== 'turnOn' && action !== 'turnOff')
+      return { resultText: 'Unsupported RIVER 2 action', noOp: true };
+    const result = await this.river2(action);
+    if (result.status !== 'ready' || typeof result.acEnabled !== 'boolean')
+      throw new Error(`EcoFlow action failed: ${result.status}`);
+    return {
+      resultText: `EcoFlow RIVER 2 AC output turned ${
+        result.acEnabled ? 'on' : 'off'
+      }`,
+      noOp: result.acEnabled === (action === 'turnOn'),
+    };
+  }
+
   async snapshot() {
     if (!this.pending || Date.now() >= this.expires) {
       this.expires = Infinity;

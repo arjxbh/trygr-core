@@ -7,8 +7,8 @@ if [[ ! $target =~ ^[[:alnum:]_][[:alnum:]_.@-]*$ ]]; then
   exit 1
 fi
 npm run check
-# Send only compiled code, manifests and the two host-side scripts.
-tar --exclude='*.test.js' -czf - dist web package.json package-lock.json scripts/install-mac.sh scripts/set-secret.sh scripts/kasa_modern.py scripts/matter.sh scripts/eufy_x10.py |
+# Send only compiled code, manifests and host-side helper scripts.
+tar --exclude='*.test.js' -czf - dist web package.json package-lock.json scripts/install-mac.sh scripts/set-secret.sh scripts/kasa_modern.py scripts/matter.sh scripts/eufy_x10.py scripts/ecoflow_river2.py |
   ssh "$target" 'set -eu
     test "$(uname -s)" = Darwin
     umask 077

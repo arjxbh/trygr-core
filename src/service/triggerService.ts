@@ -7,6 +7,7 @@ import { getLogger } from '../service/loggingService';
 import Logger from 'bunyan';
 import { solarWindow } from '../model/solar';
 import { readSetting } from '../config/secrets';
+import type { EcoFlowWrapper } from '../model/ecoflowWrapper';
 
 // TODO: move to interfaces file when ready
 
@@ -83,6 +84,7 @@ export class TriggerService {
         action: string,
       ): Promise<{ resultText: string; noOp: boolean }>;
     },
+    private ecoflow?: Pick<EcoFlowWrapper, 'performRiver2Action'>,
   ) {
     this.logger = getLogger('Trigger Service');
     this.dayStart = 0;
@@ -232,6 +234,11 @@ export class TriggerService {
   }
 
   private async resolveAction(id: string) {
+    if (id === 'ecoflow:river2' && this.ecoflow)
+      return {
+        id,
+        perform: (action: string) => this.ecoflow!.performRiver2Action(action),
+      };
     if (id.startsWith('brmesh:'))
       return {
         id,

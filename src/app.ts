@@ -10,6 +10,7 @@ import { DeviceCacheService } from './service/deviceCacheService';
 import { TriggerService } from './service/triggerService';
 import { LocationCacheService } from './service/locationCacheService';
 import { ApiService } from './service/apiService';
+import { EcoFlowWrapper } from './model/ecoflowWrapper';
 
 async function startWeather(triggers: TriggerService) {
   const zipCodes = new ZipCodeProxy(ZIPCODEBASE_API_KEY, COUNTRY_CODE);
@@ -65,11 +66,12 @@ const pollEufy = async () => {
 void pollEufy();
 const kasa = new KasaWrapper(deviceCache);
 const matter = new MatterWrapper();
-const triggers = new TriggerService(deviceCache, [kasa], matter);
+const ecoflow = new EcoFlowWrapper();
+const triggers = new TriggerService(deviceCache, [kasa], matter, ecoflow);
 void matter
   .start((id) => triggers.bindWalkway(id))
   .catch(() => console.error('Matter controller failed to start'));
-new ApiService(triggers);
+new ApiService(triggers, undefined, ecoflow);
 let refreshRing = async () => 'Connection unavailable';
 startDashboard(triggers, {
   Eufy: () => eufy.refresh(),

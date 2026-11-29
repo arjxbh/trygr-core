@@ -76,7 +76,9 @@ This updates the existing Front Door motion rule in place. The next nighttime mo
 
 Trygr reads the account's power stations through the signed EcoFlow HTTPS API. The station needs Wi-Fi and internet access. On the Mac, use the active release's `scripts/set-secret.sh` to save `ECOFLOW_ACCESS_KEY` and `ECOFLOW_SECRET_KEY` from the [EcoFlow developer portal](https://developer.ecoflow.com/). For keys issued by the European portal, also set `ECOFLOW_REGION` to `eu`.
 
-Query `GET /ecoflow` on the local API to see station names, models, online status, and available battery, solar/DC input and AC output readings. Requests share a 30-second cache. Missing measurements appear as null, and each input is reported separately when available. Output watts represent the entire AC circuit. This integration monitors the battery and does not switch its outputs.
+Query `GET /ecoflow` on the local API to see station names, models, online status, and available battery, solar/DC input and AC output readings. Requests share a 30-second cache. Missing measurements appear as null, and each input is reported separately when available. Output watts represent the entire AC circuit.
+
+For RIVER 2 AC control, save `ECOFLOW_EMAIL` and `ECOFLOW_PASSWORD` from the EcoFlow app account alongside the developer API keys. Trygr uses the app account to obtain short-lived MQTT credentials and never logs or returns them. `POST /ecoflow/river2/status`, `/turnOn`, and `/turnOff` read or control AC output; every switch command is confirmed against a fresh device quota response. Trigger rules can target `ecoflow:river2` with `turnOn` or `turnOff`.
 
 ### BRmesh outdoor lights
 
