@@ -24,6 +24,7 @@ const triggerSchema = joi.object<Trigger>({
   triggerValue: [joi.string(), joi.number()],
   action: joi.string().alphanum().required(),
   actionValue: [joi.string().alphanum(), joi.number()],
+  durationSeconds: joi.number().integer().min(1).max(86400),
 });
 
 export class ApiService {

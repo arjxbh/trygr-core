@@ -86,6 +86,10 @@ async function rules() {
           ['Action', r.action],
           ['Target', names.get(r.target) || r.target],
           ['Action value', r.actionValue],
+          [
+            'Turn off after',
+            r.durationSeconds ? `${r.durationSeconds} seconds` : undefined,
+          ],
           ['Offset', r.offset],
           ['Next device', r.chain],
         ];

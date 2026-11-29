@@ -25,6 +25,7 @@ export interface Trigger {
   triggerOffset?: number; // used for relative time
   action: string; // action to be performed
   actionValue: string | number; // value associated with action
+  durationSeconds?: number; // turn the target off this long after a device event
   chainDeviceId?: string; // next trigger to perform when this is complete
   notify: string[];
 }
@@ -220,6 +221,31 @@ export class TriggerService {
     if (target) await this.runMotionTimer(target.id, target.perform);
   };
 
+  triggerRingCameraMotion = async (cameraName: string) => {
+    if (cameraName === 'Front Door')
+      await this.triggerFrontDoorMotion(cameraName);
+    const event = `ring-motion:${cameraName}`;
+    const matches = this.db
+      .all()
+      .filter(
+        (entry: FSDbEntry) =>
+          entry.data.triggerType === 'device' &&
+          entry.data.triggerValue === event &&
+          entry.data.action === 'turnOn' &&
+          Number.isFinite(entry.data.durationSeconds) &&
+          (entry.data.durationSeconds ?? 0) > 0,
+      );
+    for (const entry of matches) {
+      const target = await this.resolveAction(entry.data.affectedDeviceId);
+      if (target)
+        await this.runMotionTimer(
+          target.id,
+          target.perform,
+          (entry.data.durationSeconds ?? 0) * 1000,
+        );
+    }
+  };
+
   bindWalkway(id: string) {
     const matches = this.db
       .all()
@@ -270,7 +296,9 @@ export class TriggerService {
   private async runMotionTimer(
     id: string,
     perform: (action: string, value: number) => Promise<unknown>,
+    durationMs = 15 * 60 * 1000,
   ) {
+    const triggeredAt = Date.now();
     await perform('turnOn', 1);
     const priorTimer = this.motionTimers.get(id);
     if (priorTimer) clearTimeout(priorTimer);
@@ -281,7 +309,7 @@ export class TriggerService {
         this.logger.error('Failed to turn off pathway light');
       }
       this.motionTimers.delete(id);
-    }, 15 * 60 * 1000);
+    }, Math.max(0, durationMs - (Date.now() - triggeredAt)));
     this.motionTimers.set(id, timer);
   }
 

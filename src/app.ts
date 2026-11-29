@@ -82,7 +82,7 @@ void connectRing(
   (device) => deviceCache.updateDevice(device),
   (cameraName) =>
     void triggers
-      .triggerFrontDoorMotion(cameraName)
+      .triggerRingCameraMotion(cameraName)
       .catch(() => console.error('Motion action failed')),
   (name, lat, lon) => {
     if (name === 'Front Door') triggers.setSolarLocation(lat, lon);

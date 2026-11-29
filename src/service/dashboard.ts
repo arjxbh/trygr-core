@@ -63,6 +63,7 @@ export function startDashboard(
       action: data.action,
       target: data.affectedDeviceId,
       actionValue: data.actionValue,
+      durationSeconds: data.durationSeconds,
       offset: data.triggerOffset,
       chain: data.chainDeviceId,
     }));
