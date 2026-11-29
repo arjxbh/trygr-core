@@ -1,10 +1,124 @@
 import { readFile } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import { eufyStateDir } from '../model/eufyWrapper';
 import Koa from 'koa';
 import Router from '@koa/router';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 import type { TriggerService } from './triggerService';
+
+const LOG_FILES = [
+  { name: 'bridge', file: 'bridge.log' },
+  { name: 'error', file: 'error.log' },
+];
+const INITIAL_LOG_BYTES = 48 * 1024;
+const MAX_LOG_LINE = 6000;
+
+interface LogCursor {
+  source: string;
+  path: string;
+  offset: number;
+  pending: string;
+  initial: string[];
+}
+
+function stripAnsi(line: string) {
+  let cleaned = '';
+  for (let index = 0; index < line.length; index++) {
+    if (line.charCodeAt(index) === 27 && line[index + 1] === '[') {
+      index += 2;
+      while (index < line.length && !/[\x40-\x7e]/.test(line[index])) index++;
+      continue;
+    }
+    cleaned += line[index];
+  }
+  return cleaned;
+}
+
+function safeLogLine(line: string) {
+  return stripAnsi(line)
+    .replace(
+      /(["']?(?:authorization|password|secret|refreshToken|certificatePassword|accessKey|token)["']?\s*[=:]\s*["'])[^"']*(["'])/gi,
+      '$1[REDACTED]$2',
+    )
+    .replace(
+      /(["']?(?:authorization|password|secret|refreshToken|certificatePassword|accessKey|token)["']?\s*[=:]\s*)(?:(?:Bearer|Basic)\s+)?[^\s,}]+/gi,
+      '$1[REDACTED]',
+    )
+    .replace(/\b(Bearer|Basic)\s+[^\s,]+/gi, '$1 [REDACTED]')
+    .slice(0, MAX_LOG_LINE);
+}
+
+async function makeLogCursor(source: string, path: string): Promise<LogCursor> {
+  try {
+    const file = await open(path, 'r');
+    try {
+      const info = await file.stat();
+      const start = Math.max(0, info.size - INITIAL_LOG_BYTES);
+      const buffer = Buffer.alloc(info.size - start);
+      const { bytesRead } = await file.read(buffer, 0, buffer.length, start);
+      const lines = buffer
+        .subarray(0, bytesRead)
+        .toString('utf8')
+        .split(/\r?\n/);
+      if (start > 0) lines.shift();
+      const pending = lines.pop() || '';
+      return {
+        source,
+        path,
+        offset: info.size,
+        pending,
+        initial: lines.slice(-150),
+      };
+    } finally {
+      await file.close();
+    }
+  } catch {
+    return { source, path, offset: 0, pending: '', initial: [] };
+  }
+}
+
+function sendLogLine(
+  response: import('node:http').ServerResponse,
+  source: string,
+  line: string,
+) {
+  if (line && !response.destroyed)
+    response.write(
+      `data: ${JSON.stringify({ source, line: safeLogLine(line) })}\n\n`,
+    );
+}
+
+async function readNewLogLines(
+  cursor: LogCursor,
+  response: import('node:http').ServerResponse,
+) {
+  try {
+    const info = await stat(cursor.path);
+    if (info.size < cursor.offset) {
+      cursor.offset = 0;
+      cursor.pending = '';
+    }
+    const length = Math.min(info.size - cursor.offset, INITIAL_LOG_BYTES);
+    if (length <= 0) return;
+    const file = await open(cursor.path, 'r');
+    let content: string;
+    try {
+      const buffer = Buffer.alloc(length);
+      const { bytesRead } = await file.read(buffer, 0, length, cursor.offset);
+      cursor.offset += bytesRead;
+      content = buffer.subarray(0, bytesRead).toString('utf8');
+    } finally {
+      await file.close();
+    }
+    const lines = (cursor.pending + content).split(/\r?\n/);
+    cursor.pending = lines.pop() || '';
+    for (const line of lines) sendLogLine(response, cursor.source, line);
+  } catch {
+    // The log file may not exist until the LaunchAgent creates it.
+  }
+}
 
 export function startDashboard(
   triggers: TriggerService,
@@ -22,6 +136,46 @@ export function startDashboard(
       ctx.body = body;
     });
   }
+  router.get('/logs/stream', async (ctx) => {
+    const logDir =
+      process.env.TRYGR_LOG_DIR || join(homedir(), '.local/share/trygr/logs');
+    const cursors = await Promise.all(
+      LOG_FILES.map(({ name, file }) =>
+        makeLogCursor(name, join(logDir, file)),
+      ),
+    );
+    ctx.respond = false;
+    const response = ctx.res;
+    response.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    response.write(': log stream connected\n\n');
+    for (const cursor of cursors)
+      for (const line of cursor.initial)
+        sendLogLine(response, cursor.source, line);
+
+    let polling = false;
+    const poll = async () => {
+      if (polling || response.destroyed) return;
+      polling = true;
+      try {
+        for (const cursor of cursors) await readNewLogLines(cursor, response);
+      } finally {
+        polling = false;
+      }
+    };
+    const pollTimer = setInterval(() => void poll(), 500);
+    const heartbeat = setInterval(() => {
+      if (!response.destroyed) response.write(': keep-alive\n\n');
+    }, 15000);
+    response.on('close', () => {
+      clearInterval(pollTimer);
+      clearInterval(heartbeat);
+    });
+  });
   router.get('/eufy/maps/:key', async (ctx) => {
     if (!/^[a-f0-9]{64}$/.test(ctx.params.key)) ctx.throw(404);
     try {

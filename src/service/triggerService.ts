@@ -230,6 +230,7 @@ export class TriggerService {
   };
 
   triggerRingCameraMotion = async (cameraName: string) => {
+    this.logger.info('Ring motion event received from camera %s', cameraName);
     if (cameraName === 'Front Door')
       await this.triggerFrontDoorMotion(cameraName);
     const event = `ring-motion:${cameraName}`;
@@ -243,15 +244,30 @@ export class TriggerService {
           Number.isFinite(entry.data.durationSeconds) &&
           (entry.data.durationSeconds ?? 0) > 0,
       );
+    if (!matches.length) {
+      this.logger.info('No timed motion rule matches camera %s', cameraName);
+      return;
+    }
     for (const entry of matches) {
-      if (entry.data.nightOnly && !this.getSolarWindow()?.nighttime) continue;
+      if (entry.data.nightOnly && !this.getSolarWindow()?.nighttime) {
+        this.logger.info(
+          'Motion rule for camera %s skipped outside nighttime window',
+          cameraName,
+        );
+        continue;
+      }
       const target = await this.resolveAction(entry.data.affectedDeviceId);
-      if (target)
+      if (target) {
+        this.logger.info(
+          'Activating timed motion rule for target %s',
+          target.id,
+        );
         await this.runMotionTimer(
           target.id,
           target.perform,
           (entry.data.durationSeconds ?? 0) * 1000,
         );
+      }
     }
   };
 
@@ -314,8 +330,9 @@ export class TriggerService {
     const timer = setTimeout(async () => {
       try {
         await perform('turnOff', 0);
+        this.logger.info('Timed motion rule turned off target %s', id);
       } catch {
-        this.logger.error('Failed to turn off pathway light');
+        this.logger.error('Failed to turn off timed motion target %s', id);
       }
       this.motionTimers.delete(id);
     }, Math.max(0, durationMs - (Date.now() - triggeredAt)));

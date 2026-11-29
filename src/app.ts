@@ -83,7 +83,12 @@ void connectRing(
   (cameraName) =>
     void triggers
       .triggerRingCameraMotion(cameraName)
-      .catch(() => console.error('Motion action failed')),
+      .catch((error) =>
+        console.error(
+          'Motion action failed:',
+          error instanceof Error ? error.message : 'unknown error',
+        ),
+      ),
   (name, lat, lon) => {
     if (name === 'Front Door') triggers.setSolarLocation(lat, lon);
   },

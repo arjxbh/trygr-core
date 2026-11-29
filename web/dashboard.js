@@ -131,4 +131,46 @@ el('refresh').addEventListener('click', async () => {
     el('refresh').disabled = false;
   }
 });
+const logLines = el('log-lines');
+const logStatus = el('log-status');
+let followLogs = true;
+const logFilter = el('log-filter');
+logFilter.addEventListener('input', () => {
+  const query = logFilter.value.trim().toLowerCase();
+  for (const row of logLines.children)
+    row.hidden =
+      query.length > 0 && !row.textContent.toLowerCase().includes(query);
+});
+el('log-follow').addEventListener('click', (event) => {
+  followLogs = !followLogs;
+  event.currentTarget.textContent = followLogs
+    ? 'Pause follow'
+    : 'Resume follow';
+  if (followLogs) logLines.scrollTop = logLines.scrollHeight;
+});
+const logStream = new EventSource('/logs/stream');
+logStream.onopen = () => {
+  logStatus.textContent = 'Connected';
+  logStatus.classList.add('connected');
+};
+logStream.onmessage = (event) => {
+  try {
+    const item = JSON.parse(event.data);
+    const row = node('div', `[${item.source}] ${item.line}`);
+    row.className = 'log-line ' + (item.source === 'error' ? 'log-error' : '');
+    const query = logFilter.value.trim().toLowerCase();
+    row.hidden =
+      query.length > 0 && !row.textContent.toLowerCase().includes(query);
+    logLines.append(row);
+    while (logLines.childElementCount > 1200)
+      logLines.firstElementChild.remove();
+    if (followLogs) logLines.scrollTop = logLines.scrollHeight;
+  } catch {
+    logStatus.textContent = 'Could not parse log event';
+  }
+};
+logStream.onerror = () => {
+  logStatus.textContent = 'Reconnecting…';
+  logStatus.classList.remove('connected');
+};
 void load();

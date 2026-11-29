@@ -12,7 +12,8 @@
       <div class="wrap mast">
         <a class="brand" href="/">Trygr<span aria-hidden="true">↗</span></a>
         <nav aria-label="Dashboard sections">
-          <a href="#devices">Devices</a><a href="#trygrs">Trygrs</a>
+          <a href="#devices">Devices</a><a href="#trygrs">Trygrs</a
+          ><a href="#logs">Logs</a>
         </nav>
       </div>
     </header>
@@ -55,6 +56,26 @@
         </div>
         <div id="rules"></div>
         <p id="rule-message" class="message" role="status">Loading rules…</p>
+      </section>
+      <section id="logs" aria-labelledby="log-title">
+        <div class="section-head">
+          <h2 id="log-title">Live logs</h2>
+          <div class="log-controls">
+            <input
+              id="log-filter"
+              type="search"
+              aria-label="Filter logs"
+              placeholder="Filter: Ring, motion, trigger"
+            />
+            <span id="log-status" role="status">Connecting…</span>
+            <button id="log-follow" type="button">Pause follow</button>
+          </div>
+        </div>
+        <pre
+          id="log-lines"
+          aria-live="polite"
+          aria-label="Trygr live log output"
+        ></pre>
       </section>
     </main>
   </body>

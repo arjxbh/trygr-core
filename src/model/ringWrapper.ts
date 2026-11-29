@@ -30,9 +30,10 @@ export async function connectRing(
       const coordinates = 'latitude' in data ? data : undefined;
       if (coordinates)
         onLocation?.(camera.name, coordinates.latitude, coordinates.longitude);
-      camera.onMotionStarted.subscribe(() =>
-        onMotion(camera.name, coordinates?.latitude, coordinates?.longitude),
-      );
+      camera.onMotionStarted.subscribe(() => {
+        console.info('Ring camera motion event: %s', camera.name);
+        onMotion(camera.name, coordinates?.latitude, coordinates?.longitude);
+      });
     }
     for (const location of await api.getLocations()) {
       for (const sensor of await location.getDevices()) {

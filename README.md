@@ -46,7 +46,6 @@ Settings live in owner-only files (0600) under `~/.config/trygr/secrets/` (0700)
 
 Start with the [application entry point](src/app.ts) and the [shared device record](src/interfaces/index.ts). An adapter maps vendor updates into that record and publishes them through the device cache. If it supports actions, register it with the [trigger service](src/service/triggerService.ts) alongside Kasa. Adapters that need credentials can use the [settings store](src/config/secrets.ts) with vendor-specific names and persist rotated tokens from the vendor SDK. The Nest wrapper is available for further integration. The Go directory contains a partial implementation separate from the deployed TypeScript bridge.
 
-
 Kasa discovery checks each IPv4 broadcast network, caches plugs and bulbs on first sight, and tracks each outlet on a power strip separately. The Mac installer also installs python-kasa in a private virtual environment for devices using TP-Link's authenticated protocol. Set `KASA_USERNAME` and `KASA_PASSWORD` using the release's `scripts/set-secret.sh` to resolve their names and control them.
 
 The nighttime motion rule calculates sunlight locally from the doorbell location. You can also supply `LATITUDE` and `LONGITUDE` through the settings helper. `GET /solar` reports the solar window and current nighttime status.
@@ -92,7 +91,7 @@ Run `curl -sS http://127.0.0.1:3333/brmesh` on the Mac. Use a light's returned `
 
 Open the Mac mini's hostname on port 3334 from the home LAN. The dashboard shows cached devices, last known states, observation times and saved Trygrs. Refresh cache requests fresh Kasa and Ring observations. Older entries stay visible with their original timestamps when devices cannot be reached. Integrations that keep separate inventories appear only if they publish to the device cache.
 
-The dashboard listens on all IPv4 interfaces by default. Anyone with network access to this port can see the inventory and rules and request a refresh. Set `TRYGR_DASHBOARD_HOST` or `TRYGR_DASHBOARD_PORT` in the service environment to change the listener. The administrative API continues to use its separate listener.
+The dashboard listens on all IPv4 interfaces by default. Anyone with network access to this port can see the inventory and rules, request a refresh, and view the redacted live bridge and error logs. Set `TRYGR_DASHBOARD_HOST` or `TRYGR_DASHBOARD_PORT` in the service environment to change the listener. The administrative API continues to use its separate listener.
 
 ### Eufy X10 Pro Omni
 
