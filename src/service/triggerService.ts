@@ -328,13 +328,29 @@ export class TriggerService {
     const priorTimer = this.motionTimers.get(id);
     if (priorTimer) clearTimeout(priorTimer);
     const timer = setTimeout(async () => {
-      try {
-        await perform('turnOff', 0);
-        this.logger.info('Timed motion rule turned off target %s', id);
-      } catch {
-        this.logger.error('Failed to turn off timed motion target %s', id);
+      let turnedOff = false;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          await perform('turnOff', 0);
+          turnedOff = true;
+          this.logger.info('Timed motion rule turned off target %s', id);
+          break;
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'unknown error';
+          this.logger.warn(
+            'Timed shutoff attempt %d/3 failed for %s: %s',
+            attempt,
+            id,
+            message,
+          );
+          if (attempt < 3)
+            await new Promise((resolve) => setTimeout(resolve, 5000));
+        }
       }
-      this.motionTimers.delete(id);
+      if (!turnedOff)
+        this.logger.error('Timed motion shutoff exhausted retries for %s', id);
+      if (this.motionTimers.get(id) === timer) this.motionTimers.delete(id);
     }, Math.max(0, durationMs - (Date.now() - triggeredAt)));
     this.motionTimers.set(id, timer);
   }
