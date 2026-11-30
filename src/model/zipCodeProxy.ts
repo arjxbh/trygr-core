@@ -24,18 +24,24 @@ export class ZipCodeProxy {
     this.countryCode = countryCode;
   }
 
-  // TODO: add error handling
-  // TODO: don't use any
   getDetails = async (zipCode: string) => {
-    const res = await axios.get<{ results: Record<string, ZipDetails[]> }>(
-      `${ZIPCODEBASE_URL}?codes=${zipCode}`,
-      {
-        headers: { apiKey: this.apiKey },
-      },
-    );
+    let res;
+    try {
+      res = await axios.get<{ results?: Record<string, ZipDetails[]> }>(
+        `${ZIPCODEBASE_URL}?codes=${encodeURIComponent(zipCode)}`,
+        { headers: { apiKey: this.apiKey }, timeout: 10_000 },
+      );
+    } catch (error) {
+      const status = axios.isAxiosError(error) ? error.response?.status : null;
+      throw new Error(
+        status
+          ? `postal lookup service returned HTTP ${status}`
+          : 'postal lookup service unavailable',
+      );
+    }
 
-    const zipCodeDetails = res.data.results[zipCode].find(
-      (r) => r.country_code === this.countryCode,
+    const zipCodeDetails = res.data.results?.[zipCode]?.find(
+      (r) => r.country_code.toUpperCase() === this.countryCode.toUpperCase(),
     );
 
     if (!zipCodeDetails) throw new Error('Postal code not found');
