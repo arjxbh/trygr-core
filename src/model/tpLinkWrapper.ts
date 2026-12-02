@@ -101,20 +101,25 @@ export class KasaWrapper {
       ? 'Some devices were unavailable'
       : 'Known legacy devices polled';
   }
-  async readDeviceStatus(target: device): Promise<'on' | 'off'> {
-    if (existsSync(this.python) && target.ip) {
-      const result = await this.modern(['status', target.ip, target.id]);
-      const status = result.status as 'on' | 'off';
-      await this.cache.updateDevice({
-        ...target,
-        status,
-        lastUpdated: Date.now(),
-      });
-      return status;
+  private async getDirectUnit(target: device): Promise<Plug | Bulb> {
+    if (!target.ip) throw Error('Kasa device has no local IP address');
+    const sysInfo = await this.api.getSysInfo(target.ip, target.port);
+    if (!isPlugSysinfo(sysInfo) && !isBulbSysinfo(sysInfo))
+      throw Error('Unsupported Kasa device type');
+    const options = { host: target.ip, port: target.port, sysInfo };
+    const unit = await this.api.getDevice(options);
+    if (unit.id === target.id) return unit;
+    if (unit instanceof Plug && isPlugSysinfo(sysInfo)) {
+      const child = sysInfo.children?.find(
+        ({ id }) =>
+          (id.length === 2 ? sysInfo.deviceId + id : id) === target.id,
+      );
+      if (child) return this.api.getPlug({ ...options, childId: target.id });
     }
-    const unit = this.api.devices.get(target.id);
-    if (!(unit instanceof Bulb || unit instanceof Plug))
-      throw Error('Kasa switch is unavailable');
+    throw Error('Kasa endpoint not found on the device');
+  }
+  async readDeviceStatus(target: device): Promise<'on' | 'off'> {
+    const unit = await this.getDirectUnit(target);
     const status = (await unit.getPowerState()) ? 'on' : 'off';
     await this.cache.updateDevice({ ...this.describe(unit), status });
     return status;
@@ -179,26 +184,7 @@ export class KasaWrapper {
     };
   }
   async performDeviceAction(target: device, action: string) {
-    if (target.protocol === 'smart' && target.ip) {
-      const { noOp } = await this.modern([
-        'action',
-        target.ip,
-        target.id,
-        action,
-      ]);
-      await this.cache.updateDevice({
-        ...target,
-        status: action === 'turnOn' ? 'on' : 'off',
-        lastUpdated: Date.now(),
-      });
-      return { noOp, resultText: target.name + ' ' + action };
-    }
-    const unit = this.api.devices.get(target.id);
-    if (
-      !(unit instanceof Bulb || unit instanceof Plug) ||
-      unit.status === 'offline'
-    )
-      throw new Error('Kasa device unavailable');
+    const unit = await this.getDirectUnit(target);
     if (action !== 'turnOn' && action !== 'turnOff')
       throw new Error('Unsupported Kasa action');
     const desired = action === 'turnOn';
