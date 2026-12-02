@@ -7,7 +7,13 @@ function node(tag, value = '') {
 }
 async function request(path, options) {
   const response = await fetch(path, options);
-  if (!response.ok) throw Error('Request failed');
+  if (!response.ok) {
+    const error = await response
+      .json()
+      .then((body) => body.error)
+      .catch(() => '');
+    throw Error(error || `Request failed (${response.status})`);
+  }
   return response.json();
 }
 let names = new Map();
@@ -139,14 +145,17 @@ async function devices() {
 async function changeLock(path, body) {
   el('feedback').textContent = 'Updating switch lock…';
   try {
-    await request(path, {
+    const result = await request(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Trygr-Lock': '1' },
       body: JSON.stringify(body),
     });
-    el('feedback').textContent = 'Switch lock updated.';
-  } catch {
-    el('feedback').textContent = 'Could not update switch lock.';
+    el('feedback').textContent = result.pending
+      ? 'Lock saved. The device is not responding yet; Trygr will retry.'
+      : 'Switch lock updated.';
+  } catch (error) {
+    el('feedback').textContent =
+      error instanceof Error ? error.message : 'Could not update switch lock.';
   }
   await load();
 }

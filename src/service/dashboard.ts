@@ -223,8 +223,11 @@ export function startDashboard(
       typeof deviceId !== 'string' ||
       !['on', 'off'].includes(String(state)) ||
       !Object.hasOwn(SWITCH_LOCK_PERIODS, String(period))
-    )
-      ctx.throw(400, 'Invalid switch lock');
+    ) {
+      ctx.status = 400;
+      ctx.body = { error: 'Invalid switch lock' };
+      return;
+    }
     try {
       ctx.body = await switchLocks.create(
         deviceId as string,
@@ -232,10 +235,10 @@ export function startDashboard(
         period as SwitchLockPeriod,
       );
     } catch (error) {
-      ctx.throw(
-        400,
-        error instanceof Error ? error.message : 'Could not set lock',
-      );
+      ctx.status = 400;
+      ctx.body = {
+        error: error instanceof Error ? error.message : 'Could not set lock',
+      };
     }
   });
   router.post('/switch-locks/release', async (ctx) => {

@@ -60,10 +60,21 @@ export class SwitchLockService {
       expiresAt:
         timing.durationMs === null ? null : Date.now() + timing.durationMs,
     };
-    await this.triggers.setDeviceState(deviceId, state);
     await this.triggers.deviceCache.setSwitchLock(deviceId, lock);
     this.schedule(lock);
-    return lock;
+    let pending = false;
+    try {
+      const actual = await this.triggers.getDeviceSwitchState(deviceId);
+      if (actual !== state) await this.triggers.setDeviceState(deviceId, state);
+    } catch (error) {
+      pending = true;
+      this.logger.warn(
+        'Lock saved for device %s; initial enforcement will retry: %s',
+        deviceId,
+        error instanceof Error ? error.message : 'unknown error',
+      );
+    }
+    return { ...lock, pending };
   }
 
   async release(deviceId: string) {
