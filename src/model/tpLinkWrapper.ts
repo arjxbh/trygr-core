@@ -184,16 +184,32 @@ export class KasaWrapper {
     };
   }
   async performDeviceAction(target: device, action: string) {
-    const unit = await this.getDirectUnit(target);
     if (action !== 'turnOn' && action !== 'turnOff')
       throw new Error('Unsupported Kasa action');
     const desired = action === 'turnOn';
-    const noOp = (await unit.getPowerState()) === desired;
-    if (!noOp) await unit.setPowerState(desired);
-    await this.cache.updateDevice({
-      ...this.describe(unit),
-      status: desired ? 'on' : 'off',
-    });
-    return { resultText: unit.alias + ' ' + action, noOp };
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const unit = await this.getDirectUnit(target);
+        const noOp = (await unit.getPowerState()) === desired;
+        if (!noOp) await unit.setPowerState(desired);
+        await this.cache.updateDevice({
+          ...this.describe(unit),
+          status: desired ? 'on' : 'off',
+        });
+        return { resultText: unit.alias + ' ' + action, noOp };
+      } catch (error) {
+        if (attempt === 3) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        console.warn(
+          'Kasa action %s for %s failed on attempt %d/3; retrying: %s',
+          action,
+          target.name,
+          attempt,
+          message,
+        );
+        await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+      }
+    }
+    throw new Error('Kasa action retries exhausted');
   }
 }
