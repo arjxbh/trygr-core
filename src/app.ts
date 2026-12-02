@@ -12,6 +12,7 @@ import { LocationCacheService } from './service/locationCacheService';
 import { ApiService } from './service/apiService';
 import { EcoFlowWrapper } from './model/ecoflowWrapper';
 import tzlookup from 'tz-lookup';
+import { SwitchLockService } from './service/switchLockService';
 
 type WeatherLocation = {
   latitude: string;
@@ -86,16 +87,21 @@ const kasa = new KasaWrapper(deviceCache);
 const matter = new MatterWrapper();
 const ecoflow = new EcoFlowWrapper();
 const triggers = new TriggerService(deviceCache, [kasa], matter, ecoflow);
+const switchLocks = new SwitchLockService(triggers);
 void matter
   .start((id) => triggers.bindWalkway(id))
   .catch(() => console.error('Matter controller failed to start'));
 new ApiService(triggers, undefined, ecoflow);
 let refreshRing = async () => 'Connection unavailable';
-startDashboard(triggers, {
-  Eufy: () => eufy.refresh(),
-  Kasa: () => kasa.refresh(),
-  Ring: () => refreshRing(),
-});
+startDashboard(
+  triggers,
+  {
+    Eufy: () => eufy.refresh(),
+    Kasa: () => kasa.refresh(),
+    Ring: () => refreshRing(),
+  },
+  switchLocks,
+);
 void connectRing(
   (device) => deviceCache.updateDevice(device),
   (cameraName) =>

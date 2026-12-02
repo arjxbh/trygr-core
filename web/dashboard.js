@@ -11,9 +11,14 @@ async function request(path, options) {
   return response.json();
 }
 let names = new Map();
+let locks = new Map();
 async function devices() {
   try {
-    const data = await request('/devices');
+    const [data, lockData] = await Promise.all([
+      request('/devices'),
+      request('/switch-locks'),
+    ]);
+    locks = new Map(lockData.map((lock) => [lock.deviceId, lock]));
     names = new Map(data.map((d) => [d.id, d.name]));
     el('rows').replaceChildren(
       ...data.map((d) => {
@@ -46,6 +51,64 @@ async function devices() {
         if (Number.isFinite(d.batteryPercent))
           cell.append(node('small', d.batteryPercent + '% battery'));
         const stamp = new Date(d.lastUpdated);
+        const lockCell = node('td');
+        if (d.lockable) {
+          const lock = locks.get(d.id);
+          if (lock) {
+            lockCell.append(
+              node(
+                'span',
+                `Locked ${lock.state.toUpperCase()} · ${
+                  lock.expiresAt
+                    ? new Date(lock.expiresAt).toLocaleString()
+                    : 'permanent'
+                }`,
+              ),
+            );
+            const release = node('button', 'Unlock');
+            release.type = 'button';
+            release.addEventListener('click', () =>
+              changeLock('/switch-locks/release', { deviceId: d.id }),
+            );
+            lockCell.append(release);
+          } else {
+            const state = document.createElement('select');
+            state.setAttribute('aria-label', `Locked state for ${d.name}`);
+            for (const value of ['on', 'off']) {
+              const option = node('option', value.toUpperCase());
+              option.value = value;
+              option.selected = d.status === value;
+              state.append(option);
+            }
+            const period = document.createElement('select');
+            period.setAttribute('aria-label', `Lock duration for ${d.name}`);
+            for (const [value, label] of [
+              ['1m', '1 minute'],
+              ['5m', '5 minutes'],
+              ['30m', '30 minutes'],
+              ['1h', '1 hour'],
+              ['1d', '1 day'],
+              ['1w', '1 week'],
+              ['permanent', 'Permanent'],
+            ]) {
+              const option = node('option', label);
+              option.value = value;
+              period.append(option);
+            }
+            const apply = node('button', 'Lock');
+            apply.type = 'button';
+            apply.addEventListener('click', () =>
+              changeLock('/switch-locks', {
+                deviceId: d.id,
+                state: state.value,
+                period: period.value,
+              }),
+            );
+            lockCell.append(state, period, apply);
+          }
+        } else {
+          lockCell.textContent = 'Unavailable';
+        }
         row.append(
           label,
           node('td', d.vendor),
@@ -59,6 +122,7 @@ async function devices() {
                 })
               : 'Unknown',
           ),
+          lockCell,
         );
         return row;
       }),
@@ -71,6 +135,20 @@ async function devices() {
     el('device-message').textContent =
       'Could not read the device cache. Retry with Refresh cache.';
   }
+}
+async function changeLock(path, body) {
+  el('feedback').textContent = 'Updating switch lock…';
+  try {
+    await request(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Trygr-Lock': '1' },
+      body: JSON.stringify(body),
+    });
+    el('feedback').textContent = 'Switch lock updated.';
+  } catch {
+    el('feedback').textContent = 'Could not update switch lock.';
+  }
+  await load();
 }
 async function rules() {
   try {

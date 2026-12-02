@@ -7,6 +7,7 @@ import { getLogger } from './loggingService';
 export class DeviceCacheService {
   cache: Redis;
   logger: Logger;
+  private readonly switchLockPrefix = 'trygr:switch-lock:';
 
   constructor() {
     this.logger = getLogger('Device Cache');
@@ -57,6 +58,44 @@ export class DeviceCacheService {
     return [...matches.values()].sort(
       (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
     );
+  }
+
+  async setSwitchLock(id: string, lock: unknown) {
+    return this.cache.set(this.switchLockPrefix + id, JSON.stringify(lock));
+  }
+
+  async getSwitchLock<T>(id: string): Promise<T | undefined> {
+    const payload = await this.cache.get(this.switchLockPrefix + id);
+    return payload ? (JSON.parse(payload) as T) : undefined;
+  }
+
+  async deleteSwitchLock(id: string) {
+    return this.cache.del(this.switchLockPrefix + id);
+  }
+
+  async listSwitchLocks<T>(): Promise<T[]> {
+    let cursor = '0';
+    const locks: T[] = [];
+    do {
+      const [next, keys] = await this.cache.scan(
+        cursor,
+        'MATCH',
+        this.switchLockPrefix + '*',
+        'COUNT',
+        100,
+      );
+      cursor = next;
+      if (keys.length)
+        for (const payload of await this.cache.mget(keys)) {
+          if (!payload) continue;
+          try {
+            locks.push(JSON.parse(payload) as T);
+          } catch {
+            // Ignore malformed persisted lock entries.
+          }
+        }
+    } while (cursor !== '0');
+    return locks;
   }
 
   async findKasaDevice(name: string): Promise<device | undefined> {

@@ -42,6 +42,11 @@ export class MatterWrapper {
     return { resultText: action, noOp: false };
   }
 
+  async getDeviceStatus(id: string): Promise<'on' | 'off'> {
+    const on = await (await this.client(id)).getOnOffAttribute(true);
+    return on ? 'on' : 'off';
+  }
+
   async list() {
     const nodes = [];
     for (const id of this.controller.getCommissionedNodes()) {

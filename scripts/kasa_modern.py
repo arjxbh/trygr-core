@@ -36,13 +36,16 @@ async def main():
                 finally:
                     await unit.disconnect()
         return dict(records=records, locked=len(locked), failed_networks=failed_networks)
-    host, device_id, action = args
+    host, device_id, *action_args = args
     unit = await Discover.discover_single(host, credentials=auth)
     if unit is None:
         raise ValueError("Device unavailable")
     try:
         await unit.update()
         item = next(item for item in [unit, *unit.children] if item.device_id == device_id)
+        if command == "status":
+            return dict(status="on" if item.is_on else "off")
+        action = action_args[0]
         desired = {"turnOn": True, "turnOff": False}[action]
         changed = item.is_on != desired
         if changed:

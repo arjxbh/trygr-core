@@ -43,6 +43,7 @@ interface ActionAdapter {
     action: string,
     value: string | number,
   ): Promise<{ resultText: string; noOp: boolean }>;
+  readDeviceStatus?(device: device): Promise<'on' | 'off'>;
 }
 
 const dbName = 'triggerDb';
@@ -85,6 +86,7 @@ export class TriggerService {
         target: Pick<device, 'id'>,
         action: string,
       ): Promise<{ resultText: string; noOp: boolean }>;
+      getDeviceStatus(id: string): Promise<'on' | 'off'>;
     },
     private ecoflow?: Pick<EcoFlowWrapper, 'performRiver2Action'>,
   ) {
@@ -316,6 +318,35 @@ export class TriggerService {
           adapter.performDeviceAction(device, action, value),
       };
     this.logger.warn('Lighting target unavailable or ambiguous');
+  }
+
+  supportsSwitchLock(device: device) {
+    if (device.id.startsWith('matter:')) return Boolean(this.matter);
+    const adapter = this.wrappers.find(
+      (wrapper) => wrapper.vendor === device.vendor,
+    );
+    return Boolean(adapter?.readDeviceStatus);
+  }
+
+  async getDeviceSwitchState(id: string): Promise<'on' | 'off'> {
+    if (id.startsWith('matter:') && this.matter)
+      return this.matter.getDeviceStatus(id);
+    const target = await this.deviceCache.getDeviceById(id);
+    const adapter = this.wrappers.find(
+      (wrapper) => wrapper.vendor === target.vendor,
+    );
+    if (!adapter?.readDeviceStatus)
+      throw Error('Live switch status is unavailable');
+    return adapter.readDeviceStatus(target);
+  }
+
+  async setDeviceState(id: string, state: 'on' | 'off') {
+    const target = await this.resolveAction(id);
+    if (!target) throw Error('Switch device is unavailable');
+    await target.perform(
+      state === 'on' ? 'turnOn' : 'turnOff',
+      state === 'on' ? 1 : 0,
+    );
   }
 
   private async runMotionTimer(

@@ -101,6 +101,24 @@ export class KasaWrapper {
       ? 'Some devices were unavailable'
       : 'Known legacy devices polled';
   }
+  async readDeviceStatus(target: device): Promise<'on' | 'off'> {
+    if (existsSync(this.python) && target.ip) {
+      const result = await this.modern(['status', target.ip, target.id]);
+      const status = result.status as 'on' | 'off';
+      await this.cache.updateDevice({
+        ...target,
+        status,
+        lastUpdated: Date.now(),
+      });
+      return status;
+    }
+    const unit = this.api.devices.get(target.id);
+    if (!(unit instanceof Bulb || unit instanceof Plug))
+      throw Error('Kasa switch is unavailable');
+    const status = (await unit.getPowerState()) ? 'on' : 'off';
+    await this.cache.updateDevice({ ...this.describe(unit), status });
+    return status;
+  }
   constructor(private readonly cache: DeviceCacheService) {
     if (existsSync(this.python)) {
       const poll = async () => {

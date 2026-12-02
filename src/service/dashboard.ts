@@ -7,6 +7,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import type { TriggerService } from './triggerService';
+import { koaBody } from 'koa-body';
+import {
+  SWITCH_LOCK_PERIODS,
+  SwitchLockService,
+  type SwitchLockPeriod,
+  type SwitchState,
+} from './switchLockService';
 
 const LOG_FILES = [
   { name: 'bridge', file: 'bridge.log' },
@@ -123,6 +130,7 @@ async function readNewLogLines(
 export function startDashboard(
   triggers: TriggerService,
   sources: Record<string, () => Promise<string>>,
+  switchLocks: SwitchLockService,
 ) {
   const router = new Router();
   for (const [route, file, type] of [
@@ -187,27 +195,61 @@ export function startDashboard(
     }
   });
   router.get('/devices', async (ctx) => {
-    ctx.body = (await triggers.deviceCache.listDevices()).map(
-      ({
-        id,
-        name,
-        vendor,
-        type,
-        status,
-        lastUpdated,
-        batteryPercent,
-        mapUpdated,
-      }) => ({
-        id,
-        name,
-        vendor,
-        type,
-        status,
-        lastUpdated,
-        batteryPercent,
-        mapUpdated,
-      }),
-    );
+    ctx.body = (await triggers.deviceCache.listDevices()).map((device) => ({
+      id: device.id,
+      name: device.name,
+      vendor: device.vendor,
+      type: device.type,
+      status: device.status,
+      lastUpdated: device.lastUpdated,
+      batteryPercent: device.batteryPercent,
+      mapUpdated: device.mapUpdated,
+      lockable: switchLocks.supports(device),
+    }));
+  });
+  router.get('/switch-locks', async (ctx) => {
+    ctx.body = await switchLocks.list();
+  });
+  router.post('/switch-locks', async (ctx) => {
+    if (
+      ctx.get('X-Trygr-Lock') !== '1' ||
+      (ctx.get('Origin') && ctx.get('Origin') !== ctx.origin)
+    )
+      ctx.throw(403);
+    const body = (ctx.request as typeof ctx.request & { body?: unknown })
+      .body as Record<string, unknown>;
+    const { deviceId, state, period } = body || {};
+    if (
+      typeof deviceId !== 'string' ||
+      !['on', 'off'].includes(String(state)) ||
+      !Object.hasOwn(SWITCH_LOCK_PERIODS, String(period))
+    )
+      ctx.throw(400, 'Invalid switch lock');
+    try {
+      ctx.body = await switchLocks.create(
+        deviceId as string,
+        state as SwitchState,
+        period as SwitchLockPeriod,
+      );
+    } catch (error) {
+      ctx.throw(
+        400,
+        error instanceof Error ? error.message : 'Could not set lock',
+      );
+    }
+  });
+  router.post('/switch-locks/release', async (ctx) => {
+    if (
+      ctx.get('X-Trygr-Lock') !== '1' ||
+      (ctx.get('Origin') && ctx.get('Origin') !== ctx.origin)
+    )
+      ctx.throw(403);
+    const body = (ctx.request as typeof ctx.request & { body?: unknown })
+      .body as { deviceId?: unknown } | undefined;
+    const deviceId = body?.deviceId;
+    if (typeof deviceId !== 'string' || !deviceId) ctx.throw(400);
+    await switchLocks.release(deviceId as string);
+    ctx.body = { released: true };
   });
   router.get('/trygrs', (ctx) => {
     ctx.body = triggers.listTriggers().map(({ ID, data }) => ({
@@ -244,6 +286,7 @@ export function startDashboard(
     ctx.body = { results: await refreshing };
   });
   const app = new Koa();
+  app.use(koaBody({ jsonLimit: '8kb', multipart: false, urlencoded: false }));
   app.use(async (ctx, next) => {
     ctx.set('Cache-Control', 'no-store');
     ctx.set(
