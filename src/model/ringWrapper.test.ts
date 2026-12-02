@@ -101,7 +101,7 @@ test('emits Ring motion sensor events only on clear to faulted transitions', asy
                       name: 'Play Room Motion Detector',
                       zid: 'playroom-sensor',
                       deviceType: 'sensor.motion',
-                      motionStatus: 'clear',
+                      faulted: false,
                     });
                   },
                 },
@@ -127,13 +127,13 @@ test('emits Ring motion sensor events only on clear to faulted transitions', asy
     name: 'Play Room Motion Detector',
     zid: 'playroom-sensor',
     deviceType: 'sensor.motion',
-    motionStatus: 'faulted',
+    faulted: true,
   };
   emit(motion);
   emit(motion);
   expect(onSensorMotion).toHaveBeenCalledTimes(1);
   expect(onSensorMotion).toHaveBeenCalledWith('Play Room Motion Detector');
-  emit({ ...motion, motionStatus: 'clear' });
+  emit({ ...motion, faulted: false });
   emit(motion);
   expect(onSensorMotion).toHaveBeenCalledTimes(2);
 });

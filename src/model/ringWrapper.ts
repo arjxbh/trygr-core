@@ -38,20 +38,27 @@ export async function connectRing(
     }
     for (const location of await api.getLocations()) {
       for (const sensor of await location.getDevices()) {
-        let previousMotionStatus: RingDeviceData['motionStatus'];
+        let previousMotionDetected: boolean | undefined;
         sensor.onData.subscribe((data) => {
           cacheDevice(formatDevice(data)).catch(() =>
             console.error('Could not cache Ring device'),
           );
+          const motionDetected =
+            data.motionStatus !== undefined
+              ? data.motionStatus === 'faulted'
+              : typeof data.faulted === 'boolean'
+              ? data.faulted
+              : undefined;
           if (
             data.deviceType === 'sensor.motion' &&
-            data.motionStatus === 'faulted' &&
-            previousMotionStatus === 'clear'
+            motionDetected === true &&
+            previousMotionDetected === false
           ) {
             console.info('Ring motion sensor event: %s', data.name);
             onSensorMotion?.(data.name);
           }
-          if (data.motionStatus) previousMotionStatus = data.motionStatus;
+          if (motionDetected !== undefined)
+            previousMotionDetected = motionDetected;
         });
       }
     }
