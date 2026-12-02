@@ -235,7 +235,21 @@ export class TriggerService {
     this.logger.info('Ring motion event received from camera %s', cameraName);
     if (cameraName === 'Front Door')
       await this.triggerFrontDoorMotion(cameraName);
-    const event = `ring-motion:${cameraName}`;
+    await this.triggerTimedMotionEvent(
+      `ring-motion:${cameraName}`,
+      `camera ${cameraName}`,
+    );
+  };
+
+  triggerRingMotionSensor = async (sensorName: string) => {
+    this.logger.info('Ring motion event received from sensor %s', sensorName);
+    await this.triggerTimedMotionEvent(
+      `ring-motion-sensor:${sensorName}`,
+      `sensor ${sensorName}`,
+    );
+  };
+
+  private async triggerTimedMotionEvent(event: string, source: string) {
     const matches = this.db
       .all()
       .filter(
@@ -247,14 +261,14 @@ export class TriggerService {
           (entry.data.durationSeconds ?? 0) > 0,
       );
     if (!matches.length) {
-      this.logger.info('No timed motion rule matches camera %s', cameraName);
+      this.logger.info('No timed motion rule matches %s', source);
       return;
     }
     for (const entry of matches) {
       if (entry.data.nightOnly && !this.getSolarWindow()?.nighttime) {
         this.logger.info(
-          'Motion rule for camera %s skipped outside nighttime window',
-          cameraName,
+          'Motion rule for %s skipped outside nighttime window',
+          source,
         );
         continue;
       }
@@ -271,7 +285,7 @@ export class TriggerService {
         );
       }
     }
-  };
+  }
 
   bindWalkway(id: string) {
     const matches = this.db

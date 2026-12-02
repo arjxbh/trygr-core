@@ -8,6 +8,7 @@ export async function connectRing(
   onMotion: (cameraName: string, latitude?: number, longitude?: number) => void,
   onLocation?: (name: string, latitude: number, longitude: number) => void,
   onReady?: (refresh: () => Promise<string>) => void,
+  onSensorMotion?: (sensorName: string) => void,
 ) {
   const token = readSetting('RING_REFRESH_TOKEN');
   if (!token) return;
@@ -37,10 +38,20 @@ export async function connectRing(
     }
     for (const location of await api.getLocations()) {
       for (const sensor of await location.getDevices()) {
+        let previousMotionStatus: RingDeviceData['motionStatus'];
         sensor.onData.subscribe((data) => {
           cacheDevice(formatDevice(data)).catch(() =>
             console.error('Could not cache Ring device'),
           );
+          if (
+            data.deviceType === 'sensor.motion' &&
+            data.motionStatus === 'faulted' &&
+            previousMotionStatus === 'clear'
+          ) {
+            console.info('Ring motion sensor event: %s', data.name);
+            onSensorMotion?.(data.name);
+          }
+          if (data.motionStatus) previousMotionStatus = data.motionStatus;
         });
       }
     }
@@ -65,7 +76,14 @@ export async function connectRing(
     api.disconnect();
     console.error('Ring connection failed. Retrying in one minute.');
     setTimeout(
-      () => void connectRing(cacheDevice, onMotion, onLocation, onReady),
+      () =>
+        void connectRing(
+          cacheDevice,
+          onMotion,
+          onLocation,
+          onReady,
+          onSensorMotion,
+        ),
       60000,
     );
   }

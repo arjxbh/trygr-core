@@ -130,6 +130,15 @@ void connectRing(
   (refresh) => {
     refreshRing = refresh;
   },
+  (sensorName) =>
+    void triggers
+      .triggerRingMotionSensor(sensorName)
+      .catch((error) =>
+        console.error(
+          'Motion sensor action failed:',
+          error instanceof Error ? error.message : 'unknown error',
+        ),
+      ),
 );
 async function enableWeather() {
   try {
