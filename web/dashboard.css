@@ -154,6 +154,49 @@ small {
 .message:empty {
   display: none;
 }
+.bench-note {
+  max-width: 70ch;
+  color: #495957;
+}
+.device-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 20px 12px;
+  font-weight: 650;
+}
+.device-picker select {
+  max-width: min(100%, 420px);
+  min-width: 220px;
+  padding: 9px 34px 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+}
+.bench-table td:first-child {
+  min-width: 260px;
+}
+.bench-table td:not(:first-child),
+.bench-table th:not(:first-child) {
+  width: 92px;
+  text-align: center;
+}
+.bench-table button {
+  min-width: 70px;
+}
+.bench-table .bench-on {
+  background: #315e31;
+}
+.bench-table .bench-off {
+  background: #485858;
+}
+.bench-table button:disabled,
+.device-picker select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .rule {
   border-top: 2px solid var(--ink);
   padding: 15px 0;

@@ -12,8 +12,8 @@
       <div class="wrap mast">
         <a class="brand" href="/">Trygr<span aria-hidden="true">↗</span></a>
         <nav aria-label="Dashboard sections">
-          <a href="#devices">Devices</a><a href="#trygrs">Trygrs</a
-          ><a href="#logs">Logs</a>
+          <a href="#devices">Devices</a><a href="#kasa-bench">Kasa bench</a
+          ><a href="#trygrs">Trygrs</a><a href="#logs">Logs</a>
         </nav>
       </div>
     </header>
@@ -46,6 +46,38 @@
           </table>
           <p id="device-message" class="message" role="status">
             Loading devices…
+          </p>
+        </div>
+      </section>
+      <section id="kasa-bench" aria-labelledby="kasa-bench-title">
+        <div class="section-head">
+          <h2 id="kasa-bench-title">Kasa command bench</h2>
+        </div>
+        <p class="bench-note">
+          Send an On or Off command to one cached Kasa switch through each path.
+          These buttons change the physical switch. Attempts and results appear
+          in Live logs.
+        </p>
+        <label class="device-picker" for="kasa-device">
+          Kasa switch
+          <select id="kasa-device"></select>
+        </label>
+        <div class="sheet">
+          <table class="bench-table">
+            <caption class="sr-only">
+              Manual Kasa command methods
+            </caption>
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th>On</th>
+                <th>Off</th>
+              </tr>
+            </thead>
+            <tbody id="kasa-methods"></tbody>
+          </table>
+          <p id="kasa-message" class="message" role="status">
+            Loading Kasa devices…
           </p>
         </div>
       </section>

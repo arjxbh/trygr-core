@@ -18,6 +18,28 @@ async function request(path, options) {
 }
 let names = new Map();
 let locks = new Map();
+const kasaMethods = [
+  {
+    id: 'shared-client',
+    label: 'Shared Node client',
+    detail: 'Trygr’s direct SDK path using its discovery client.',
+  },
+  {
+    id: 'fresh-client',
+    label: 'Fresh Node client',
+    detail: 'Direct SDK request from a new, undiscovered client.',
+  },
+  {
+    id: 'discovered-device',
+    label: 'Discovered device',
+    detail: 'Reuse the device object from Node discovery, if available.',
+  },
+  {
+    id: 'python-kasa',
+    label: 'python-kasa helper',
+    detail: 'Use the existing Python integration and stored credentials.',
+  },
+];
 async function devices() {
   try {
     const [data, lockData] = await Promise.all([
@@ -26,6 +48,51 @@ async function devices() {
     ]);
     locks = new Map(lockData.map((lock) => [lock.deviceId, lock]));
     names = new Map(data.map((d) => [d.id, d.name]));
+    const kasaDevices = data.filter((d) => d.vendor === 'kasa');
+    const picker = el('kasa-device');
+    const selected = picker.value;
+    picker.replaceChildren(
+      ...kasaDevices.map((d) => {
+        const option = node('option', `${d.name} · ${d.status || 'unknown'}`);
+        option.value = d.id;
+        return option;
+      }),
+    );
+    if (kasaDevices.some((d) => d.id === selected)) picker.value = selected;
+    picker.disabled = kasaDevices.length === 0;
+    el('kasa-methods').replaceChildren(
+      ...kasaMethods.map((method) => {
+        const row = node('tr');
+        const methodCell = node('td');
+        methodCell.append(
+          node('strong', method.label),
+          node('small', method.detail),
+        );
+        row.append(methodCell);
+        for (const action of ['turnOn', 'turnOff']) {
+          const cell = node('td');
+          const button = node('button', action === 'turnOn' ? 'On' : 'Off');
+          button.type = 'button';
+          button.className = action === 'turnOn' ? 'bench-on' : 'bench-off';
+          button.setAttribute(
+            'aria-label',
+            `${
+              action === 'turnOn' ? 'Turn on' : 'Turn off'
+            } selected Kasa switch via ${method.label}`,
+          );
+          button.disabled = picker.disabled;
+          button.addEventListener('click', () =>
+            runKasaTest(method.id, action, button),
+          );
+          cell.append(button);
+          row.append(cell);
+        }
+        return row;
+      }),
+    );
+    el('kasa-message').textContent = kasaDevices.length
+      ? ''
+      : 'No Kasa devices are in the cache. Refresh the cache to discover devices.';
     el('rows').replaceChildren(
       ...data.map((d) => {
         const row = node('tr'),
@@ -140,6 +207,34 @@ async function devices() {
   } catch {
     el('device-message').textContent =
       'Could not read the device cache. Retry with Refresh cache.';
+  }
+}
+async function runKasaTest(method, action, button) {
+  button.disabled = true;
+  const deviceId = el('kasa-device').value;
+  const deviceName = names.get(deviceId) || deviceId;
+  el('feedback').textContent = `Sending ${
+    action === 'turnOn' ? 'On' : 'Off'
+  } to ${deviceName} via ${method}…`;
+  try {
+    const result = await request('/kasa-test', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Trygr-Kasa-Test': '1',
+      },
+      body: JSON.stringify({ deviceId, method, action }),
+    });
+    el('feedback').textContent = `${deviceName}: ${result.resultText}${
+      result.noOp ? ' (already in that state)' : ''
+    }. See Live logs for the attempt.`;
+  } catch (error) {
+    el('feedback').textContent = `${deviceName}: ${
+      error instanceof Error ? error.message : 'Kasa command failed'
+    }. See Live logs for details.`;
+  } finally {
+    await load();
+    button.disabled = false;
   }
 }
 async function changeLock(path, body) {

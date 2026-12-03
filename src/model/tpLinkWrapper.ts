@@ -7,7 +7,7 @@ import { readSetting } from '../config/secrets';
 import { networkInterfaces } from 'node:os';
 import { Bulb, Client, Device, Plug } from 'tplink-smarthome-api';
 import { isPlugSysinfo, isBulbSysinfo } from 'tplink-smarthome-api/lib/device';
-import type { device } from '../interfaces';
+import type { device, KasaDiagnosticMethod } from '../interfaces';
 import { DeviceCacheService } from '../service/deviceCacheService';
 
 function broadcastTargets() {
@@ -101,20 +101,23 @@ export class KasaWrapper {
       ? 'Some devices were unavailable'
       : 'Known legacy devices polled';
   }
-  private async getDirectUnit(target: device): Promise<Plug | Bulb> {
+  private async getDirectUnit(
+    target: device,
+    client: Client = this.api,
+  ): Promise<Plug | Bulb> {
     if (!target.ip) throw Error('Kasa device has no local IP address');
-    const sysInfo = await this.api.getSysInfo(target.ip, target.port);
+    const sysInfo = await client.getSysInfo(target.ip, target.port);
     if (!isPlugSysinfo(sysInfo) && !isBulbSysinfo(sysInfo))
       throw Error('Unsupported Kasa device type');
     const options = { host: target.ip, port: target.port, sysInfo };
-    const unit = await this.api.getDevice(options);
+    const unit = await client.getDevice(options);
     if (unit.id === target.id) return unit;
     if (unit instanceof Plug && isPlugSysinfo(sysInfo)) {
       const child = sysInfo.children?.find(
         ({ id }) =>
           (id.length === 2 ? sysInfo.deviceId + id : id) === target.id,
       );
-      if (child) return this.api.getPlug({ ...options, childId: target.id });
+      if (child) return client.getPlug({ ...options, childId: target.id });
     }
     throw Error('Kasa endpoint not found on the device');
   }
@@ -123,6 +126,55 @@ export class KasaWrapper {
     const status = (await unit.getPowerState()) ? 'on' : 'off';
     await this.cache.updateDevice({ ...this.describe(unit), status });
     return status;
+  }
+  private async executeDirectAction(
+    target: device,
+    action: string,
+    client: Client,
+  ) {
+    const unit = await this.getDirectUnit(target, client);
+    const desired = action === 'turnOn';
+    const noOp = (await unit.getPowerState()) === desired;
+    if (!noOp) await unit.setPowerState(desired);
+    await this.cache.updateDevice({
+      ...this.describe(unit),
+      status: desired ? 'on' : 'off',
+    });
+    return { resultText: unit.alias + ' ' + action, noOp };
+  }
+  async performDiagnosticAction(
+    target: device,
+    method: KasaDiagnosticMethod,
+    action: 'turnOn' | 'turnOff',
+  ) {
+    if (!target.ip) throw Error('Kasa device has no local IP address');
+    if (method === 'shared-client')
+      return this.executeDirectAction(target, action, this.api);
+    if (method === 'fresh-client')
+      return this.executeDirectAction(target, action, new Client());
+    if (method === 'discovered-device') {
+      const unit = this.api.devices.get(target.id);
+      if (!(unit instanceof Bulb || unit instanceof Plug))
+        throw Error('Device is not present in the Node discovery cache');
+      const desired = action === 'turnOn';
+      const noOp = (await unit.getPowerState()) === desired;
+      if (!noOp) await unit.setPowerState(desired);
+      await this.cache.updateDevice({
+        ...this.describe(unit),
+        status: desired ? 'on' : 'off',
+      });
+      return { resultText: unit.alias + ' ' + action, noOp };
+    }
+    const result = await this.modern(['action', target.ip, target.id, action]);
+    await this.cache.updateDevice({
+      ...target,
+      status: action === 'turnOn' ? 'on' : 'off',
+      lastUpdated: Date.now(),
+    });
+    return {
+      resultText: target.name + ' ' + action + ' via python-kasa',
+      noOp: Boolean(result.noOp),
+    };
   }
   constructor(private readonly cache: DeviceCacheService) {
     if (existsSync(this.python)) {
@@ -186,17 +238,9 @@ export class KasaWrapper {
   async performDeviceAction(target: device, action: string) {
     if (action !== 'turnOn' && action !== 'turnOff')
       throw new Error('Unsupported Kasa action');
-    const desired = action === 'turnOn';
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const unit = await this.getDirectUnit(target);
-        const noOp = (await unit.getPowerState()) === desired;
-        if (!noOp) await unit.setPowerState(desired);
-        await this.cache.updateDevice({
-          ...this.describe(unit),
-          status: desired ? 'on' : 'off',
-        });
-        return { resultText: unit.alias + ' ' + action, noOp };
+        return await this.executeDirectAction(target, action, this.api);
       } catch (error) {
         if (attempt === 3) throw error;
         const message = error instanceof Error ? error.message : String(error);

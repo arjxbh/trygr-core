@@ -31,6 +31,12 @@ export interface device {
   port?: number;
 }
 
+export type KasaDiagnosticMethod =
+  | 'shared-client'
+  | 'fresh-client'
+  | 'discovered-device'
+  | 'python-kasa';
+
 export interface ExternalDeviceCache {
   (device: device): Promise<unknown>;
 }

@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import type { TriggerService } from './triggerService';
+import type { KasaDiagnosticMethod } from '../interfaces';
 import { koaBody } from 'koa-body';
 import {
   SWITCH_LOCK_PERIODS,
@@ -206,6 +207,43 @@ export function startDashboard(
       mapUpdated: device.mapUpdated,
       lockable: switchLocks.supports(device),
     }));
+  });
+  router.post('/kasa-test', async (ctx) => {
+    if (
+      ctx.get('X-Trygr-Kasa-Test') !== '1' ||
+      (ctx.get('Origin') && ctx.get('Origin') !== ctx.origin)
+    )
+      ctx.throw(403);
+    const body = (ctx.request as typeof ctx.request & { body?: unknown })
+      .body as Record<string, unknown>;
+    const { deviceId, method, action } = body || {};
+    const methods: KasaDiagnosticMethod[] = [
+      'shared-client',
+      'fresh-client',
+      'discovered-device',
+      'python-kasa',
+    ];
+    if (
+      typeof deviceId !== 'string' ||
+      !methods.includes(method as KasaDiagnosticMethod) ||
+      (action !== 'turnOn' && action !== 'turnOff')
+    ) {
+      ctx.status = 400;
+      ctx.body = { error: 'Invalid Kasa test request' };
+      return;
+    }
+    try {
+      ctx.body = await triggers.testKasaAction(
+        deviceId,
+        method as KasaDiagnosticMethod,
+        action,
+      );
+    } catch (error) {
+      ctx.status = 502;
+      ctx.body = {
+        error: error instanceof Error ? error.message : 'Kasa action failed',
+      };
+    }
   });
   router.get('/switch-locks', async (ctx) => {
     ctx.body = await switchLocks.list();

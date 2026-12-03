@@ -1,6 +1,6 @@
 import { performBrmeshAction } from '../model/brmeshWrapper';
 import FSDB from 'file-system-db';
-import type { device } from '../interfaces';
+import type { device, KasaDiagnosticMethod } from '../interfaces';
 import { DeviceCacheService } from '../service/deviceCacheService';
 import { MailService } from './mailService';
 import { getLogger } from '../service/loggingService';
@@ -44,6 +44,11 @@ interface ActionAdapter {
     value: string | number,
   ): Promise<{ resultText: string; noOp: boolean }>;
   readDeviceStatus?(device: device): Promise<'on' | 'off'>;
+  performDiagnosticAction?(
+    device: device,
+    method: KasaDiagnosticMethod,
+    action: 'turnOn' | 'turnOff',
+  ): Promise<{ resultText: string; noOp: boolean }>;
 }
 
 const dbName = 'triggerDb';
@@ -361,6 +366,51 @@ export class TriggerService {
       state === 'on' ? 'turnOn' : 'turnOff',
       state === 'on' ? 1 : 0,
     );
+  }
+
+  async testKasaAction(
+    id: string,
+    method: KasaDiagnosticMethod,
+    action: 'turnOn' | 'turnOff',
+  ) {
+    const target = await this.deviceCache.getDeviceById(id);
+    if (target.vendor !== 'kasa') throw Error('Selected device is not Kasa');
+    const adapter = this.wrappers.find((wrapper) => wrapper.vendor === 'kasa');
+    if (!adapter?.performDiagnosticAction)
+      throw Error('Kasa diagnostic controls are unavailable');
+    this.logger.info(
+      'Kasa manual test started: method=%s device=%s id=%s ip=%s action=%s',
+      method,
+      target.name,
+      target.id,
+      target.ip || 'unknown',
+      action,
+    );
+    try {
+      const result = await adapter.performDiagnosticAction(
+        target,
+        method,
+        action,
+      );
+      this.logger.info(
+        'Kasa manual test succeeded: method=%s device=%s action=%s noOp=%s',
+        method,
+        target.name,
+        action,
+        result.noOp,
+      );
+      return result;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        'Kasa manual test failed: method=%s device=%s action=%s error=%s',
+        method,
+        target.name,
+        action,
+        message,
+      );
+      throw Error(message);
+    }
   }
 
   private async runMotionTimer(
