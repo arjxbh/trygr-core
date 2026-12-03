@@ -35,6 +35,11 @@ const kasaMethods = [
     detail: 'Reuse the device object from Node discovery, if available.',
   },
   {
+    id: 'isolated-node',
+    label: 'One-shot Node worker',
+    detail: 'Run a separate Node process for a direct TCP command.',
+  },
+  {
     id: 'python-kasa',
     label: 'python-kasa helper',
     detail: 'Use the existing Python integration and stored credentials.',

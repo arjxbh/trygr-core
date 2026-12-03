@@ -35,6 +35,7 @@ export type KasaDiagnosticMethod =
   | 'shared-client'
   | 'fresh-client'
   | 'discovered-device'
+  | 'isolated-node'
   | 'python-kasa';
 
 export interface ExternalDeviceCache {

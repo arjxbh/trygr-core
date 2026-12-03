@@ -221,6 +221,7 @@ export function startDashboard(
       'shared-client',
       'fresh-client',
       'discovered-device',
+      'isolated-node',
       'python-kasa',
     ];
     if (

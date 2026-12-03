@@ -152,6 +152,29 @@ export class KasaWrapper {
       return this.executeDirectAction(target, action, this.api);
     if (method === 'fresh-client')
       return this.executeDirectAction(target, action, new Client());
+    if (method === 'isolated-node') {
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        [
+          join(__dirname, 'kasaActionWorker.js'),
+          target.ip,
+          target.id,
+          action,
+          String(target.port || 9999),
+        ],
+        { timeout: 15000 },
+      );
+      const result = JSON.parse(stdout) as {
+        noOp: boolean;
+        resultText: string;
+      };
+      await this.cache.updateDevice({
+        ...target,
+        status: action === 'turnOn' ? 'on' : 'off',
+        lastUpdated: Date.now(),
+      });
+      return result;
+    }
     if (method === 'discovered-device') {
       const unit = this.api.devices.get(target.id);
       if (!(unit instanceof Bulb || unit instanceof Plug))
