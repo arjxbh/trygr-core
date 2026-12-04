@@ -1,3 +1,5 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { performBrmeshAction } from '../model/brmeshWrapper';
 import FSDB from 'file-system-db';
 import type { device, KasaDiagnosticMethod } from '../interfaces';
@@ -34,6 +36,10 @@ export interface Trigger {
 interface FSDbEntry {
   ID: string;
   data: Trigger;
+}
+
+export function ruleRevision(data: Trigger) {
+  return createHash('sha256').update(JSON.stringify(data)).digest('hex');
 }
 
 interface ActionAdapter {
@@ -126,8 +132,13 @@ export class TriggerService {
 
   // note: don't use . in naming, it breaks FSDB
   #createTriggerId = (triggerType: Trigger['triggerType']) => {
-    const numEntries = this.db.all().length;
-    return `${triggerType}:${String(numEntries + 1).padStart(4, '0')}`;
+    const ids = new Set(this.db.all().map((entry) => entry.ID));
+    let next = ids.size + 1;
+    let id: string;
+    do {
+      id = `${triggerType}:${String(next++).padStart(4, '0')}`;
+    } while (ids.has(id));
+    return id;
   };
 
   createTrigger = (trigger: Trigger) => {
@@ -147,6 +158,31 @@ export class TriggerService {
   deleteTrigger = (triggerId: string) => {
     this.db.delete(triggerId);
   };
+
+  deleteReviewedRules(selection: { id: string; revision: string }[]) {
+    const path = this.db.path;
+    const saved: Record<string, Trigger> = JSON.parse(
+      readFileSync(path, 'utf8'),
+    );
+    for (const { id, revision } of selection) {
+      if (!Object.hasOwn(saved, id) || ruleRevision(saved[id]) !== revision)
+        return false;
+    }
+    for (const { id } of selection) delete saved[id];
+    // Commit the entire selection together, including when the disk is full.
+    const temp = path + '.' + randomUUID();
+    try {
+      writeFileSync(temp, JSON.stringify(saved), {
+        mode: 0o600,
+        flag: 'wx',
+        flush: true,
+      });
+      renameSync(temp, path);
+    } finally {
+      rmSync(temp, { force: true });
+    }
+    return true;
+  }
 
   getTriggersByTime() {}
 
@@ -229,7 +265,8 @@ export class TriggerService {
       .find(
         (entry: FSDbEntry) =>
           entry.data.action === 'turnOn' &&
-          entry.data.triggerValue === 'ring-motion:Front Door',
+          entry.data.triggerValue === 'ring-motion:Front Door' &&
+          !entry.data.durationSeconds,
       );
     if (!light) return;
     const target = await this.resolveAction(light.data.affectedDeviceId);
@@ -240,7 +277,7 @@ export class TriggerService {
     this.logger.info('Ring motion event received from camera %s', cameraName);
     if (cameraName === 'Front Door')
       await this.triggerFrontDoorMotion(cameraName);
-    await this.triggerTimedMotionEvent(
+    await this.triggerTimedDeviceEvent(
       `ring-motion:${cameraName}`,
       `camera ${cameraName}`,
     );
@@ -248,13 +285,18 @@ export class TriggerService {
 
   triggerRingMotionSensor = async (sensorName: string) => {
     this.logger.info('Ring motion event received from sensor %s', sensorName);
-    await this.triggerTimedMotionEvent(
+    await this.triggerTimedDeviceEvent(
       `ring-motion-sensor:${sensorName}`,
       `sensor ${sensorName}`,
     );
   };
 
-  private async triggerTimedMotionEvent(event: string, source: string) {
+  async triggerRingContactOpen(id: string, name: string) {
+    this.logger.info('Ring contact opened: %s', name);
+    await this.triggerTimedDeviceEvent('ring-contact-open:' + id, name);
+  }
+
+  private async triggerTimedDeviceEvent(event: string, source: string) {
     const matches = this.db
       .all()
       .filter(
@@ -266,13 +308,13 @@ export class TriggerService {
           (entry.data.durationSeconds ?? 0) > 0,
       );
     if (!matches.length) {
-      this.logger.info('No timed motion rule matches %s', source);
+      this.logger.info('No timed device rule matches %s', source);
       return;
     }
     for (const entry of matches) {
       if (entry.data.nightOnly && !this.getSolarWindow()?.nighttime) {
         this.logger.info(
-          'Motion rule for %s skipped outside nighttime window',
+          'Timed device rule for %s skipped outside nighttime window',
           source,
         );
         continue;
@@ -280,7 +322,7 @@ export class TriggerService {
       const target = await this.resolveAction(entry.data.affectedDeviceId);
       if (target) {
         this.logger.info(
-          'Activating timed motion rule for target %s',
+          'Activating timed device rule for target %s',
           target.id,
         );
         await this.runMotionTimer(
@@ -298,7 +340,8 @@ export class TriggerService {
       .filter(
         (entry: FSDbEntry) =>
           entry.data.action === 'turnOn' &&
-          entry.data.triggerValue === 'ring-motion:Front Door',
+          entry.data.triggerValue === 'ring-motion:Front Door' &&
+          !entry.data.durationSeconds,
       );
     if (matches.length !== 1) throw Error('Expected one Front Door rule');
     const [entry] = matches;
@@ -428,7 +471,7 @@ export class TriggerService {
         try {
           await perform('turnOff', 0);
           turnedOff = true;
-          this.logger.info('Timed motion rule turned off target %s', id);
+          this.logger.info('Timed device rule turned off target %s', id);
           break;
         } catch (error) {
           const message =
@@ -444,7 +487,7 @@ export class TriggerService {
         }
       }
       if (!turnedOff)
-        this.logger.error('Timed motion shutoff exhausted retries for %s', id);
+        this.logger.error('Timed device shutoff exhausted retries for %s', id);
       if (this.motionTimers.get(id) === timer) this.motionTimers.delete(id);
     }, Math.max(0, durationMs - (Date.now() - triggeredAt)));
     this.motionTimers.set(id, timer);

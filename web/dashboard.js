@@ -18,6 +18,40 @@ async function request(path, options) {
 }
 let names = new Map();
 let locks = new Map();
+const sections = [...document.querySelectorAll('main section[id]')];
+const dockLinks = [...document.querySelectorAll('.dock-link[data-section]')];
+function showSection(id) {
+  const active = sections.some((section) => section.id === id)
+    ? id
+    : 'overview';
+  for (const section of sections) section.hidden = section.id !== active;
+  for (const link of dockLinks) {
+    if (link.dataset.section === active)
+      link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (location.hash !== `#${active}`)
+    history.replaceState(null, '', `#${active}`);
+}
+dockLinks.forEach((link) => {
+  link.addEventListener('click', () => showSection(link.dataset.section));
+  link.addEventListener('pointermove', (event) => {
+    const bounds = link.getBoundingClientRect();
+    const amount =
+      (event.clientX - bounds.left - bounds.width / 2) / (bounds.width / 2);
+    link.style.setProperty(
+      '--dock-tilt',
+      `${Math.max(-1, Math.min(1, amount)) * 9}deg`,
+    );
+  });
+  link.addEventListener('pointerleave', () =>
+    link.style.removeProperty('--dock-tilt'),
+  );
+});
+window.addEventListener('hashchange', () =>
+  showSection(location.hash.slice(1)),
+);
+showSection(location.hash.slice(1) || 'overview');
 const kasaMethods = [
   {
     id: 'shared-client',
@@ -54,6 +88,8 @@ async function devices() {
     locks = new Map(lockData.map((lock) => [lock.deviceId, lock]));
     names = new Map(data.map((d) => [d.id, d.name]));
     const kasaDevices = data.filter((d) => d.vendor === 'kasa');
+    el('overview-devices').textContent = data.length;
+    el('overview-kasa').textContent = kasaDevices.length;
     const picker = el('kasa-device');
     const selected = picker.value;
     picker.replaceChildren(
@@ -269,7 +305,14 @@ async function rules() {
         const fields = node('dl');
         const entries = [
           ['Condition', r.condition],
-          ['When', r.value],
+          [
+            'When',
+            typeof r.value === 'string' &&
+            r.value.startsWith('ring-contact-open:')
+              ? (names.get(r.value.slice('ring-contact-open:'.length)) ||
+                  'Ring contact sensor') + ' opens'
+              : r.value,
+          ],
           ['Only at night', r.nightOnly ? 'Yes' : undefined],
           ['Action', r.action],
           ['Target', names.get(r.target) || r.target],
@@ -287,11 +330,30 @@ async function rules() {
           field.append(node('dt', label), node('dd', value));
           fields.append(field);
         }
-        box.append(node('h3', r.id), fields);
+        const head = node('div');
+        head.className = 'rule-heading';
+        const remove = node('button', 'Delete');
+        remove.type = 'button';
+        remove.setAttribute('aria-label', 'Delete Trygr ' + r.id);
+        remove.addEventListener('click', async () => {
+          if (!window.confirm('Delete Trygr ' + r.id + '?')) return;
+          remove.disabled = true;
+          try {
+            await deleteRules(
+              [{ id: r.id, revision: r.revision }],
+              el('feedback'),
+            );
+          } finally {
+            remove.disabled = false;
+          }
+        });
+        head.append(node('h3', r.id), remove);
+        box.append(head, fields);
         return box;
       }),
     );
     el('rule-count').textContent = data.length;
+    el('overview-rules').textContent = data.length;
     el('rule-message').textContent = data.length ? '' : 'No Trygrs defined.';
   } catch {
     el('rule-message').textContent =
@@ -302,8 +364,8 @@ async function load() {
   await devices();
   await rules();
 }
-el('refresh').addEventListener('click', async () => {
-  el('refresh').disabled = true;
+async function refreshDevices(button) {
+  button.disabled = true;
   el('feedback').textContent = 'Refreshing device observations…';
   try {
     const { results } = await request('/devices/refresh', {
@@ -315,8 +377,13 @@ el('refresh').addEventListener('click', async () => {
     el('feedback').textContent = 'Refresh request failed. Try again.';
   } finally {
     await load();
-    el('refresh').disabled = false;
+    button.disabled = false;
   }
+}
+el('refresh').addEventListener('click', () => refreshDevices(el('refresh')));
+el('overview-refresh').addEventListener('click', () => {
+  showSection('devices');
+  refreshDevices(el('refresh'));
 });
 const logLines = el('log-lines');
 const logStatus = el('log-status');
@@ -361,3 +428,123 @@ logStream.onerror = () => {
   logStatus.classList.remove('connected');
 };
 void load();
+
+let conversation = [];
+let proposedRule;
+let proposedDeletion;
+function addChatMessage(role, content) {
+  conversation.push({ role, content });
+  const line = node('p');
+  line.append(node('strong', role === 'user' ? 'You · ' : 'Trygr · '), content);
+  el('chat-log').append(line);
+  el('chat-log').scrollTop = el('chat-log').scrollHeight;
+}
+function chatBusy(busy) {
+  for (const id of [
+    'chat-input',
+    'chat-send',
+    'chat-create',
+    'chat-delete',
+    'chat-reset',
+  ])
+    el(id).disabled = busy;
+}
+function postChat(path, body) {
+  return request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Trygr-Chat': '1' },
+    body: JSON.stringify(body),
+  });
+}
+el('trigger-chat').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = el('chat-input');
+  const content = input.value.trim();
+  if (!content) return;
+  proposedRule = proposedDeletion = undefined;
+  el('chat-create').hidden = el('chat-delete').hidden = true;
+  el('chat-reset').hidden = false;
+  if (conversation.length >= 20) {
+    el('chat-status').textContent = 'Start a new conversation to continue.';
+    return;
+  }
+  chatBusy(true);
+  el('chat-status').textContent = 'Asking Qwen…';
+  try {
+    const reply = await postChat('/trygrs/chat', {
+      messages: [...conversation, { role: 'user', content }],
+    });
+    addChatMessage('user', content);
+    addChatMessage('assistant', reply.message);
+    input.value = '';
+    proposedDeletion = reply.selection;
+    el('chat-delete').hidden = !proposedDeletion;
+    if (proposedDeletion)
+      el('chat-delete').textContent =
+        'Delete ' +
+        proposedDeletion.length +
+        (proposedDeletion.length === 1 ? ' Trygr' : ' Trygrs');
+    proposedRule = reply.rule;
+    el('chat-create').hidden = !proposedRule;
+    el('chat-status').textContent = proposedRule
+      ? 'Create this rule or describe a change.'
+      : '';
+  } catch (error) {
+    el('chat-status').textContent = error.message;
+  } finally {
+    chatBusy(false);
+    input.focus();
+  }
+});
+el('chat-create').addEventListener('click', async () => {
+  if (!proposedRule) return;
+  chatBusy(true);
+  try {
+    const saved = await postChat('/trygrs/create', { rule: proposedRule });
+    el('chat-status').textContent = saved.existing
+      ? 'This Trygr already exists (' + saved.id + ').'
+      : 'Created ' + saved.id + '.';
+    proposedRule = undefined;
+    el('chat-create').hidden = true;
+    conversation = [];
+    await rules();
+  } catch (error) {
+    el('chat-status').textContent = error.message;
+  } finally {
+    chatBusy(false);
+  }
+});
+async function deleteRules(selection, status) {
+  try {
+    const result = await postChat('/trygrs/delete', { selection });
+    status.textContent = 'Deleted ' + result.deleted.join(', ') + '.';
+  } catch (error) {
+    status.textContent = error.message;
+  }
+  await rules();
+}
+el('chat-delete').addEventListener('click', async () => {
+  if (!proposedDeletion) return;
+  chatBusy(true);
+  try {
+    await deleteRules(proposedDeletion, el('chat-status'));
+    proposedDeletion = undefined;
+    el('chat-delete').hidden = true;
+    conversation = [];
+  } finally {
+    chatBusy(false);
+    el('chat-input').focus();
+  }
+});
+el('chat-reset').addEventListener('click', () => {
+  conversation = [];
+  proposedRule = undefined;
+  el('chat-log').replaceChildren();
+  proposedDeletion = undefined;
+  el('chat-create').hidden =
+    el('chat-delete').hidden =
+    el('chat-reset').hidden =
+      true;
+  el('chat-input').value = el('chat-status').textContent = '';
+  el('chat-input').focus();
+});

@@ -1,3 +1,4 @@
+import { planDeletion } from './triggerChat';
 import { describe, expect, it, test, jest } from '@jest/globals';
 import { TriggerService, Trigger } from './triggerService';
 import { DeviceCacheService } from './deviceCacheService';
@@ -106,4 +107,69 @@ describe('trigger service', () => {
   // it('should not fail if the device is not found in the cache', async () => {
 
   // });
+});
+
+test('reopening the same contact restarts the ten-minute light timer', async () => {
+  jest.useFakeTimers();
+  const perform = jest.spyOn(testWrapperInstance, 'performDeviceAction');
+  const id = trigger.createTrigger({
+    affectedDeviceId: TEST_DEVICE_ID,
+    triggerType: 'device',
+    triggerValue: 'ring-contact-open:workshop',
+    action: 'turnOn',
+    actionValue: 1,
+    durationSeconds: 600,
+    notify: [],
+  });
+  try {
+    await trigger.triggerRingContactOpen('other', 'Workshop Door');
+    expect(perform).not.toHaveBeenCalled();
+    await trigger.triggerRingContactOpen('workshop', 'Workshop Door');
+    jest.advanceTimersByTime(300000);
+    await trigger.triggerRingContactOpen('workshop', 'Renamed door');
+    jest.advanceTimersByTime(599999);
+    expect(perform).toHaveBeenCalledTimes(2);
+    expect(perform).toHaveBeenLastCalledWith(expect.anything(), 'turnOn', 1);
+    jest.advanceTimersByTime(1);
+    expect(perform).toHaveBeenLastCalledWith(expect.anything(), 'turnOff', 0);
+  } finally {
+    trigger.deleteTrigger(id);
+    perform.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+test('deletes reviewed rule IDs together and rejects a stale selection', () => {
+  const data: Trigger = {
+    triggerType: 'device',
+    triggerValue: 'ring-motion:test',
+    affectedDeviceId: 'test',
+    action: 'turnOn',
+    actionValue: 1,
+    notify: [],
+  };
+  const first = trigger.createTrigger(data);
+  const second = trigger.createTrigger(data);
+  try {
+    const command = 'remove trygr ' + first + ' and ' + second;
+    const preview = planDeletion(command, trigger.listTriggers())?.selection;
+    expect(preview?.map((row) => row.id)).toEqual([first, second]);
+    expect(
+      planDeletion(
+        'delete ' + first + ' and device:99999',
+        trigger.listTriggers(),
+      )?.selection,
+    ).toBeUndefined();
+    trigger.updateTrigger(second, { ...data, durationSeconds: 60 });
+    expect(trigger.deleteReviewedRules(preview!)).toBe(false);
+    expect(findTrigger('test', first)).toBeDefined();
+    const reviewed = planDeletion(command, trigger.listTriggers())!.selection!;
+    expect(trigger.deleteReviewedRules(reviewed)).toBe(true);
+    expect(findTrigger('test', first)).toBeUndefined();
+    expect(findTrigger('test', second)).toBeUndefined();
+    expect(trigger.deleteReviewedRules(reviewed)).toBe(false);
+  } finally {
+    trigger.deleteTrigger(first);
+    trigger.deleteTrigger(second);
+  }
 });

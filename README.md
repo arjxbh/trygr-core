@@ -25,20 +25,20 @@ Use Node.js 24. From the checkout, run `npm ci` and `npm run check`. The check r
 
 ## Deploy to the Mac mini
 
-1. On `bridge.local`, enable Remote Login for the deployment account and sign that account into the macOS desktop. Trygr runs as a per-user LaunchAgent. It starts at login and launchd restarts it after a crash. Install Node 24 (for Homebrew, `brew install node@24`) and run Redis as a local service. Verify `redis-cli ping` returns `PONG`. [Homebrew Node 24](https://formulae.brew.sh/formula/node@24) · [Redis macOS setup](https://redis.io/docs/latest/operate/oss_and_stack/install/archive/install-redis/install-redis-on-mac-os/)
-2. From the checkout, run `npm ci` and `npm run deploy:mac -- user@bridge.local`. To choose the SSH user, run `npm run deploy:mac -- user@bridge.local`. The command checks the project, sends the build and lockfile over SSH, and installs production dependencies in a fresh release directory on the Mac.
-3. The installer switches the LaunchAgent to the new release and checks that the responding process is the one launchd started and that it can reach Redis. If activation fails, it attempts to restore the prior LaunchAgent. The health endpoint checks the process and Redis. Verify Ring and Kasa connectivity separately from the device updates in the bridge log.
+1. Enable Remote Login for the deployment account. Trygr runs as a system LaunchDaemon configured to run as that unprivileged account, so it starts at boot without a desktop login and gets macOS's daemon local-network access. Install Node 24 (for Homebrew, `brew install node@24`) and run Redis as a local service. Verify `redis-cli ping` returns `PONG`. [Homebrew Node 24](https://formulae.brew.sh/formula/node@24) · [Redis macOS setup](https://redis.io/docs/latest/operate/oss_and_stack/install/archive/install-redis/install-redis-on-mac-os/)
+2. From the checkout, run `npm ci` and `npm run deploy:mac -- user@openclaw.local`. The command checks the project, sends the build and lockfile over SSH, and installs production dependencies in a fresh release directory on the Mac. The installer prompts for the Mac account's sudo password to register the system LaunchDaemon.
+3. The installer switches the daemon to the new release and checks that the responding process is the one launchd started and that it can reach Redis. If activation fails, it attempts to restore the prior daemon or LaunchAgent. The daemon runs as the deployment account; its system plist is root-owned, while Trygr's state and secrets stay in that account's home directory.
 
-Repeat the same deploy command for updates. Releases live under `~/.local/share/trygr/releases/`. The agent uses `~/.local/share/trygr/state/` as its working directory, so rules survive updates. To migrate an existing rule database, copy its `triggerDb.json` into that directory with the bridge stopped. Logs live in `~/.local/share/trygr/logs/`. Old releases and logs are retained.
+Repeat the same deploy command for updates. Releases live under `~/.local/share/trygr/releases/`. The daemon uses `~/.local/share/trygr/state/` as its working directory, so rules survive updates. To migrate an existing rule database, copy its `triggerDb.json` into that directory with the bridge stopped. Logs live in `~/.local/share/trygr/logs/`. Old releases and logs are retained.
 
 ## Set up Ring and other credentials
 
 After the first deploy, SSH into the Mac as the deployment user. Change into the release directory printed by the installer. For a Homebrew Node install, run `export PATH="$(brew --prefix node@24)/bin:$PATH"` in that shell.
 
-1. Stop the agent before enrolling or replacing a Ring session. Run `launchctl bootout "gui/$(id -u)/local.trygr.bridge"`.
+1. Stop Trygr before enrolling or replacing a Ring session. Run `sudo launchctl bootout system/local.trygr.bridge`.
 2. Run `./node_modules/.bin/ring-auth-cli` in a private terminal and complete Ring's login and two-factor challenge. Run `bash scripts/set-secret.sh RING_REFRESH_TOKEN` and paste the generated token at the hidden prompt. The CLI displays the initial token in that terminal. [Ring token documentation](https://github.com/dgreif/ring/wiki/Refresh-Tokens)
 3. For weather rules, repeat the setter with `ZIPCODEBASE_API_KEY` and `ZIP_CODE`. Set `COUNTRY_CODE` if outside the US. Optional mail settings use `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USERNAME`, and `SMTP_PASSWORD`.
-4. Start the agent with `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.trygr.bridge.plist"`. Check `curl -fsS http://127.0.0.1:3333/health` and `tail -n 50 ~/.local/share/trygr/logs/{bridge,error}.log`. For API access from your workstation, use `ssh -N -L 3333:127.0.0.1:3333 bridge.local`.
+4. Start Trygr with `sudo launchctl bootstrap system /Library/LaunchDaemons/local.trygr.bridge.plist`. Check `curl -fsS http://127.0.0.1:3333/health` and `tail -n 50 ~/.local/share/trygr/logs/{bridge,error}.log`. For API access from your workstation, use `ssh -N -L 3333:127.0.0.1:3333 openclaw.local`.
 
 Settings live in owner-only files (0600) under `~/.config/trygr/secrets/` (0700), outside the release and Git checkout. The account can read the values as plaintext. FileVault protects the volume at rest when enabled. The bridge atomically replaces the Ring token file on rotation. A revoked session requires a fresh login. During development, stored settings take precedence over uppercase or legacy lowercase environment variables. Use `TRYGR_SECRET_DIR` to select a separate settings directory.
 
@@ -90,6 +90,10 @@ Run `curl -sS http://127.0.0.1:3333/brmesh` on the Mac. Use a light's returned `
 ### Device dashboard
 
 Open the Mac mini's hostname on port 3334 from the home LAN. The dashboard shows cached devices, last known states, observation times and saved Trygrs. Refresh cache requests fresh Kasa and Ring observations. Older entries stay visible with their original timestamps when devices cannot be reached. Integrations that keep separate inventories appear only if they publish to the device cache.
+
+In **Trygrs**, describe a rule in the chat. Qwen can ask follow-up questions, then Trygr shows the condition and target for review. **Create this Trygr** saves it to the bridge. Chat supports outdoor Fahrenheit thresholds and timed Ring motion or contact-open events for cached switch targets. For example, “Turn on the Workshop main overhead light when Workshop Door opens, then turn it off after 10 minutes.” Each new opening restarts the timer. Temperature rules require working weather polling. Night-only motion rules require a local solar location.
+
+The bridge calls Ollama on the same Mac at `127.0.0.1:11434` using `qwen3.5:9b`. Set `TRYGR_QWEN_MODEL` in the service environment or settings store to use another installed Qwen model. Anyone with access to the dashboard can create and delete rules. Use **Delete** on a saved rule, or type `remove trygr device:0003 and device:0004` in chat and confirm the displayed IDs.
 
 The dashboard listens on all IPv4 interfaces by default. Anyone with network access to this port can see the inventory and rules, request a refresh, and view the redacted live bridge and error logs. Set `TRYGR_DASHBOARD_HOST` or `TRYGR_DASHBOARD_PORT` in the service environment to change the listener. The administrative API continues to use its separate listener.
 

@@ -7,14 +7,14 @@ if [[ ! $target =~ ^[[:alnum:]_][[:alnum:]_.@-]*$ ]]; then
   exit 1
 fi
 npm run check
+remote_stage=$(ssh "$target" 'set -eu
+  test "$(uname -s)" = Darwin
+  umask 077
+  base="$HOME/.local/share/trygr"
+  mkdir -p "$base/releases"
+  mktemp -d "$base/releases/build.XXXXXXXX"')
 # Send only compiled code, manifests and host-side helper scripts.
 tar --exclude='*.test.js' -czf - dist web package.json package-lock.json scripts/install-mac.sh scripts/set-secret.sh scripts/kasa_modern.py scripts/matter.sh scripts/eufy_x10.py scripts/ecoflow_river2.py |
-  ssh "$target" 'set -eu
-    test "$(uname -s)" = Darwin
-    umask 077
-    base="$HOME/.local/share/trygr"
-    mkdir -p "$base/releases"
-    stage=$(mktemp -d "$base/releases/build.XXXXXXXX")
-    cd "$stage"
-    tar -xzf -
-    exec bash scripts/install-mac.sh'
+  ssh "$target" "tar -xzf - -C '$remote_stage'"
+# The installer now registers a system LaunchDaemon and needs a sudo password.
+ssh -t "$target" "cd '$remote_stage' && exec bash scripts/install-mac.sh"

@@ -6,8 +6,15 @@ import Router from '@koa/router';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import type { TriggerService } from './triggerService';
+import { ruleRevision, type TriggerService } from './triggerService';
 import type { KasaDiagnosticMethod } from '../interfaces';
+import {
+  chatInventory,
+  planChat,
+  planDeletion,
+  validHistory,
+  validateChatRule,
+} from './triggerChat';
 import { koaBody } from 'koa-body';
 import {
   SWITCH_LOCK_PERIODS,
@@ -293,9 +300,111 @@ export function startDashboard(
     await switchLocks.release(deviceId as string);
     ctx.body = { released: true };
   });
+  router.use('/trygrs', async (ctx, next) => {
+    if (
+      ctx.method === 'POST' &&
+      (ctx.get('X-Trygr-Chat') !== '1' ||
+        (ctx.get('Origin') && ctx.get('Origin') !== ctx.origin))
+    )
+      ctx.throw(403);
+    await next();
+  });
+  router.post('/trygrs/chat', async (ctx) => {
+    const messages = validHistory(
+      (ctx.request as { body?: { messages?: unknown } }).body?.messages,
+    );
+    if (!messages) return ctx.throw(400, 'Invalid conversation');
+    const deletion = planDeletion(
+      messages[messages.length - 1].content,
+      triggers.listTriggers(),
+    );
+    if (deletion) {
+      ctx.body = deletion;
+      return;
+    }
+    const inventory = await chatInventory(triggers);
+    try {
+      ctx.body = await planChat(messages, inventory);
+    } catch {
+      ctx.status = 502;
+      ctx.body = {
+        error:
+          'Qwen could not prepare a reply. Check Ollama on the Mac mini, or rephrase and retry.',
+      };
+    }
+  });
+  router.post('/trygrs/create', async (ctx) => {
+    const inventory = await chatInventory(triggers);
+    let rule;
+    try {
+      rule = validateChatRule(
+        (ctx.request as { body?: { rule?: unknown } }).body?.rule,
+        inventory,
+      ).rule;
+    } catch {
+      ctx.status = 400;
+      ctx.body = {
+        error:
+          'This rule is no longer available. Describe it again to check the current devices.',
+      };
+      return;
+    }
+    const data = {
+      ...rule,
+      actionValue: rule.action === 'turnOn' ? 1 : 0,
+      notify: [],
+    };
+    const existing = triggers
+      .listTriggers()
+      .find(
+        ({ data: t }) =>
+          t.triggerType === data.triggerType &&
+          t.triggerValue === data.triggerValue &&
+          t.action === data.action &&
+          t.affectedDeviceId === data.affectedDeviceId &&
+          t.durationSeconds === data.durationSeconds &&
+          Boolean(t.nightOnly) === Boolean(data.nightOnly) &&
+          !t.notify?.length &&
+          !t.chainDeviceId &&
+          t.actionValue === data.actionValue,
+      );
+    ctx.status = existing ? 200 : 201;
+    ctx.body = {
+      id: existing?.ID ?? triggers.createTrigger(data),
+      existing: Boolean(existing),
+    };
+  });
+  router.post('/trygrs/delete', (ctx) => {
+    const selection = (ctx.request as { body?: { selection?: unknown } }).body
+      ?.selection;
+    if (
+      !Array.isArray(selection) ||
+      !selection.length ||
+      !selection.every(
+        (r) =>
+          typeof r?.id === 'string' &&
+          typeof r.revision === 'string' &&
+          /^[a-f0-9]{64}$/.test(r.revision),
+      )
+    ) {
+      ctx.status = 400;
+      ctx.body = { error: 'Select saved Trygrs to delete.' };
+      return;
+    }
+    if (!triggers.deleteReviewedRules(selection)) {
+      ctx.status = 409;
+      ctx.body = {
+        error:
+          'The saved rules have changed. Review the current list and select again.',
+      };
+      return;
+    }
+    ctx.body = { deleted: selection.map((r) => r.id) };
+  });
   router.get('/trygrs', (ctx) => {
     ctx.body = triggers.listTriggers().map(({ ID, data }) => ({
       id: ID,
+      revision: ruleRevision(data),
       condition: data.triggerType,
       value: data.triggerValue,
       action: data.action,
@@ -328,7 +437,7 @@ export function startDashboard(
     ctx.body = { results: await refreshing };
   });
   const app = new Koa();
-  app.use(koaBody({ jsonLimit: '8kb', multipart: false, urlencoded: false }));
+  app.use(koaBody({ jsonLimit: '192kb', multipart: false, urlencoded: false }));
   app.use(async (ctx, next) => {
     ctx.set('Cache-Control', 'no-store');
     ctx.set(

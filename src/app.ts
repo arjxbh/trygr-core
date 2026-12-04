@@ -139,6 +139,10 @@ void connectRing(
           error instanceof Error ? error.message : 'unknown error',
         ),
       ),
+  (id, name) =>
+    void triggers
+      .triggerRingContactOpen(id, name)
+      .catch(() => console.error('Ring contact-open action failed')),
 );
 async function enableWeather() {
   try {

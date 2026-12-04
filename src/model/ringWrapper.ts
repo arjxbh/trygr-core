@@ -9,6 +9,7 @@ export async function connectRing(
   onLocation?: (name: string, latitude: number, longitude: number) => void,
   onReady?: (refresh: () => Promise<string>) => void,
   onSensorMotion?: (sensorName: string) => void,
+  onContactOpen?: (id: string, name: string) => void,
 ) {
   const token = readSetting('RING_REFRESH_TOKEN');
   if (!token) return;
@@ -38,11 +39,20 @@ export async function connectRing(
     }
     for (const location of await api.getLocations()) {
       for (const sensor of await location.getDevices()) {
+        let previousOpen: boolean | undefined;
         let previousMotionDetected: boolean | undefined;
         sensor.onData.subscribe((data) => {
           cacheDevice(formatDevice(data)).catch(() =>
             console.error('Could not cache Ring device'),
           );
+          if (
+            data.deviceType === 'sensor.contact' &&
+            typeof data.faulted === 'boolean'
+          ) {
+            const opened = previousOpen === false && data.faulted;
+            previousOpen = data.faulted;
+            if (opened) onContactOpen?.(data.zid, data.name);
+          }
           const motionDetected =
             data.motionStatus !== undefined
               ? data.motionStatus === 'faulted'
@@ -90,6 +100,7 @@ export async function connectRing(
           onLocation,
           onReady,
           onSensorMotion,
+          onContactOpen,
         ),
       60000,
     );

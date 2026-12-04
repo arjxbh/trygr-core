@@ -10,15 +10,51 @@
   <body>
     <header>
       <div class="wrap mast">
-        <a class="brand" href="/">Trygr<span aria-hidden="true">↗</span></a>
-        <nav aria-label="Dashboard sections">
-          <a href="#devices">Devices</a><a href="#kasa-bench">Kasa bench</a
-          ><a href="#trygrs">Trygrs</a><a href="#logs">Logs</a>
-        </nav>
+        <a class="brand" href="#overview"
+          >Trygr<span aria-hidden="true">↗</span></a
+        >
+        <p class="mast-note">Local automation bridge</p>
       </div>
     </header>
     <main class="wrap">
-      <section id="devices" aria-labelledby="device-title">
+      <p id="feedback" role="status"></p>
+      <section id="overview" aria-labelledby="overview-title">
+        <div class="section-head">
+          <div>
+            <p class="lede">Your home, connected</p>
+            <h1 id="overview-title">Trygr overview</h1>
+          </div>
+          <button id="overview-refresh" type="button">
+            <span aria-hidden="true">↻</span> Refresh devices
+          </button>
+        </div>
+        <div class="overview-grid" aria-live="polite">
+          <article class="overview-stat">
+            <span class="stat-mark mark-devices" aria-hidden="true"></span>
+            <div>
+              <strong id="overview-devices">—</strong
+              ><span>devices in cache</span>
+            </div>
+          </article>
+          <article class="overview-stat">
+            <span class="stat-mark mark-rules" aria-hidden="true"></span>
+            <div>
+              <strong id="overview-rules">—</strong><span>Trygrs defined</span>
+            </div>
+          </article>
+          <article class="overview-stat">
+            <span class="stat-mark mark-kasa" aria-hidden="true"></span>
+            <div>
+              <strong id="overview-kasa">—</strong><span>Kasa devices</span>
+            </div>
+          </article>
+        </div>
+        <p class="overview-note">
+          Choose a section from the glass dock to inspect devices, rules, and
+          live activity.
+        </p>
+      </section>
+      <section id="devices" aria-labelledby="device-title" hidden>
         <div class="section-head">
           <h1 id="device-title">
             Device cache<span class="count" id="device-count"></span>
@@ -27,7 +63,6 @@
             <span aria-hidden="true">↻</span> Refresh cache
           </button>
         </div>
-        <p id="feedback" role="status"></p>
         <div class="sheet">
           <table>
             <caption class="sr-only">
@@ -49,7 +84,7 @@
           </p>
         </div>
       </section>
-      <section id="kasa-bench" aria-labelledby="kasa-bench-title">
+      <section id="kasa-bench" aria-labelledby="kasa-bench-title" hidden>
         <div class="section-head">
           <h2 id="kasa-bench-title">Kasa command bench</h2>
         </div>
@@ -81,16 +116,41 @@
           </p>
         </div>
       </section>
-      <section id="trygrs" aria-labelledby="rule-title">
+      <section id="trygrs" aria-labelledby="rule-title" hidden>
         <div class="section-head">
           <h2 id="rule-title">
             Trygrs<span class="count" id="rule-count"></span>
           </h2>
         </div>
+        <form id="trigger-chat">
+          <h3>Manage Trygrs</h3>
+          <div id="chat-log" role="log" aria-label="Trigger conversation"></div>
+          <label for="chat-input"
+            >Describe a new rule or enter the Trygr IDs to delete.</label
+          >
+          <textarea
+            id="chat-input"
+            rows="2"
+            maxlength="1200"
+            required
+            placeholder="Turn on the fan when it reaches 80°F outside"
+          ></textarea>
+          <div class="chat-actions">
+            <button type="submit" id="chat-send">Send</button>
+            <button type="button" id="chat-create" hidden>
+              Create this Trygr
+            </button>
+            <button type="button" id="chat-delete" hidden>
+              Delete selected Trygrs
+            </button>
+            <button type="button" id="chat-reset" hidden>Start over</button>
+          </div>
+          <p id="chat-status" role="status"></p>
+        </form>
         <div id="rules"></div>
         <p id="rule-message" class="message" role="status">Loading rules…</p>
       </section>
-      <section id="logs" aria-labelledby="log-title">
+      <section id="logs" aria-labelledby="log-title" hidden>
         <div class="section-head">
           <h2 id="log-title">Live logs</h2>
           <div class="log-controls">
@@ -111,5 +171,79 @@
         ></pre>
       </section>
     </main>
+    <nav class="glass-dock" aria-label="Trygr sections">
+      <a
+        class="dock-link"
+        href="#overview"
+        data-section="overview"
+        aria-current="page"
+        aria-label="Overview"
+      >
+        <span class="dock-icon icon-overview" aria-hidden="true"
+          ><svg viewBox="0 0 48 48">
+            <path
+              d="M9 11h30v26H9zM15 18h8v12h-8zM27 18h6M27 23h6M27 28h6"
+            /></svg
+        ></span>
+        <span class="dock-label">Overview</span>
+      </a>
+      <a
+        class="dock-link"
+        href="#devices"
+        data-section="devices"
+        aria-label="Device cache"
+      >
+        <span class="dock-icon icon-cache" aria-hidden="true"
+          ><svg viewBox="0 0 48 48">
+            <path
+              d="m24 8 15 8-15 8-15-8 15-8Zm-15 16 15 8 15-8M9 32l15 8 15-8"
+            /></svg
+        ></span>
+        <span class="dock-label">Cache</span>
+      </a>
+      <a
+        class="dock-link"
+        href="#trygrs"
+        data-section="trygrs"
+        aria-label="Trygrs"
+      >
+        <span class="dock-icon icon-rules" aria-hidden="true"
+          ><svg viewBox="0 0 48 48">
+            <path
+              d="M11 13h9M28 13h9M11 24h9M28 24h9M11 35h9M28 35h9M23 9v8M25 20v8M23 31v8"
+            />
+            <circle cx="24" cy="13" r="3" />
+            <circle cx="24" cy="24" r="3" />
+            <circle cx="24" cy="35" r="3" /></svg
+        ></span>
+        <span class="dock-label">Trygrs</span>
+      </a>
+      <a
+        class="dock-link"
+        href="#kasa-bench"
+        data-section="kasa-bench"
+        aria-label="Kasa command bench"
+      >
+        <span class="dock-icon icon-kasa" aria-hidden="true"
+          ><svg viewBox="0 0 48 48">
+            <path
+              d="M17 8v13a7 7 0 0 0 14 0V8M14 21h20M24 28v12M18 40h12M20 8v7M28 8v7"
+            /></svg
+        ></span>
+        <span class="dock-label">Kasa</span>
+      </a>
+      <a
+        class="dock-link"
+        href="#logs"
+        data-section="logs"
+        aria-label="Live logs"
+      >
+        <span class="dock-icon icon-logs" aria-hidden="true"
+          ><svg viewBox="0 0 48 48">
+            <path d="M8 25h7l4-11 8 21 5-13 3 3h5" /></svg
+        ></span>
+        <span class="dock-label">Logs</span>
+      </a>
+    </nav>
   </body>
 </html>

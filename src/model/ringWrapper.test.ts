@@ -137,3 +137,48 @@ test('emits Ring motion sensor events only on clear to faulted transitions', asy
   emit(motion);
   expect(onSensorMotion).toHaveBeenCalledTimes(2);
 });
+
+test('emits a contact opening only after observing a closed door', async () => {
+  jest.mocked(readSetting).mockReturnValue('seed');
+  let emit: (data: object) => void = () => {};
+  const api = {
+    onRefreshTokenUpdated: { subscribe: jest.fn() },
+    getCameras: async () => [],
+    getLocations: async () => [
+      {
+        getDevices: async () => [
+          {
+            onData: {
+              subscribe: (callback: typeof emit) => {
+                emit = callback;
+              },
+            },
+          },
+        ],
+      },
+    ],
+  };
+  jest
+    .mocked(RingApi)
+    .mockImplementation(() => jest.mocked(api as unknown as RingApi));
+  const opened = jest.fn();
+  await connectRing(
+    async () => {},
+    () => {},
+    undefined,
+    undefined,
+    undefined,
+    opened,
+  );
+  const data = {
+    name: 'Workshop Door',
+    zid: 'workshop',
+    deviceType: 'sensor.contact',
+  };
+  for (const faulted of [true, false, undefined, true, true, false, true])
+    emit({ ...data, faulted });
+  expect(opened.mock.calls).toEqual([
+    ['workshop', 'Workshop Door'],
+    ['workshop', 'Workshop Door'],
+  ]);
+});
