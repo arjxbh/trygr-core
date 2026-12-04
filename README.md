@@ -89,6 +89,8 @@ Run `curl -sS http://127.0.0.1:3333/brmesh` on the Mac. Use a light's returned `
 
 ### Device dashboard
 
+The [floor plan design proposal](FLOOR_PLAN.md) describes a 2D property view, an editor for placing devices, and an optional Android walkthrough workflow.
+
 Open the Mac mini's hostname on port 3334 from the home LAN. The dashboard shows cached devices, last known states, observation times and saved Trygrs. Refresh cache requests fresh Kasa and Ring observations. Older entries stay visible with their original timestamps when devices cannot be reached. Integrations that keep separate inventories appear only if they publish to the device cache.
 
 In **Trygrs**, describe a rule in the chat. Qwen can ask follow-up questions, then Trygr shows the condition and target for review. **Create this Trygr** saves it to the bridge. Chat supports outdoor Fahrenheit thresholds and timed Ring motion or contact-open events for cached switch targets. For example, “Turn on the Workshop main overhead light when Workshop Door opens, then turn it off after 10 minutes.” Each new opening restarts the timer. Temperature rules require working weather polling. Night-only motion rules require a local solar location.
