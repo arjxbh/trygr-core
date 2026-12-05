@@ -38,13 +38,45 @@ export async function connectRing(
       });
     }
     for (const location of await api.getLocations()) {
-      for (const sensor of await location.getDevices()) {
+      const sensors = await location.getDevices();
+      const roomNames = new Map<string, string>();
+      for (const assetId of new Set(
+        sensors.map((sensor) => sensor.assetId).filter(Boolean),
+      )) {
+        // Room discovery must never delay alarm-event subscriptions.
+        void location
+          .getRoomList(assetId)
+          .then((rooms) => {
+            for (const room of rooms) {
+              const id = room.roomId ?? room.id;
+              if (id != null && typeof room.name === 'string')
+                roomNames.set(assetId + ':' + id, room.name);
+            }
+            return Promise.all(
+              sensors
+                .filter((sensor) => sensor.assetId === assetId)
+                .map((sensor) =>
+                  cacheDevice(
+                    formatDevice(
+                      sensor.data,
+                      roomNames.get(assetId + ':' + sensor.data.roomId),
+                    ),
+                  ),
+                ),
+            );
+          })
+          .catch(() => console.warn('Ring room names unavailable'));
+      }
+      for (const sensor of sensors) {
         let previousOpen: boolean | undefined;
         let previousMotionDetected: boolean | undefined;
         sensor.onData.subscribe((data) => {
-          cacheDevice(formatDevice(data)).catch(() =>
-            console.error('Could not cache Ring device'),
-          );
+          cacheDevice(
+            formatDevice(
+              data,
+              roomNames.get(sensor.assetId + ':' + data.roomId),
+            ),
+          ).catch(() => console.error('Could not cache Ring device'));
           if (
             data.deviceType === 'sensor.contact' &&
             typeof data.faulted === 'boolean'
@@ -107,12 +139,19 @@ export async function connectRing(
   }
 }
 
-function formatDevice(data: RingDeviceData): device {
+function formatDevice(data: RingDeviceData, room?: string): device {
   return {
+    room:
+      room ?? (data.roomId != null ? 'Ring room ' + data.roomId : undefined),
     name: data.name,
     id: data.zid,
     type: data.deviceType,
-    status: data.faulted ? 'fault' : 'normal',
+    status:
+      data.deviceType === 'sensor.contact' && data.faulted === undefined
+        ? 'unknown'
+        : data.faulted
+        ? 'fault'
+        : 'normal',
     onACPower: data.acStatus === 'ok',
     hasBrightness: false,
     hasVolume: false,

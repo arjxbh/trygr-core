@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Trygr · Device console</title>
     <link rel="stylesheet" href="/dashboard.css" />
+    <link rel="stylesheet" href="/floor-plan.css" />
+    <script src="/floor-plan.js" defer></script>
     <script src="/dashboard.js" defer></script>
   </head>
   <body>
@@ -53,6 +55,34 @@
           Choose a section from the glass dock to inspect devices, rules, and
           live activity.
         </p>
+      </section>
+      <section id="floor-plan" aria-labelledby="floor-title" hidden>
+        <div class="section-head">
+          <h1 id="floor-title">Floor plan</h1>
+          <div class="map-tools">
+            <button id="fp-edit">Edit layout</button
+            ><button id="fp-save" hidden>Save layout</button
+            ><button id="fp-cancel" hidden>Cancel</button>
+          </div>
+        </div>
+        <div class="map-toolbar">
+          <label
+            >Level
+            <select id="fp-level"></select></label
+          ><span id="fp-origin"></span>
+          <div class="map-tools">
+            <button id="fp-minus" aria-label="Zoom out">−</button
+            ><output id="fp-zoom">100%</output
+            ><button id="fp-plus" aria-label="Zoom in">+</button>
+          </div>
+        </div>
+        <div class="map-workspace">
+          <div id="fp-scroll" tabindex="0" aria-label="Scrollable property map">
+            <div id="fp-world"><div id="fp-canvas"></div></div>
+          </div>
+          <aside id="fp-panel" aria-label="Map controls"></aside>
+        </div>
+        <p id="fp-status" role="status"></p>
       </section>
       <section id="devices" aria-labelledby="device-title" hidden>
         <div class="section-head">
@@ -187,6 +217,18 @@
         ></span>
         <span class="dock-label">Overview</span>
       </a>
+      <a
+        class="dock-link"
+        href="#floor-plan"
+        data-section="floor-plan"
+        aria-label="Floor plan"
+        ><span class="dock-icon icon-map" aria-hidden="true"
+          ><svg viewBox="0 0 48 48">
+            <path
+              d="M8 8h32v32H8zM23 8v12m0 6v14M23 23h17M8 29h9"
+            /></svg></span
+        ><span class="dock-label">Floor plan</span></a
+      >
       <a
         class="dock-link"
         href="#devices"

@@ -1,0 +1,184 @@
+.map-toolbar,
+.map-tools,
+.fp-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.map-toolbar {
+  padding: 12px 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px 12px 0 0;
+  justify-content: space-between;
+}
+.map-toolbar label {
+  font-weight: 650;
+}
+.map-toolbar select {
+  margin-left: 6px;
+}
+#fp-origin,
+#fp-zoom,
+.fp-detail {
+  font-size: 0.85rem;
+  color: #425467;
+}
+.map-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 27%);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  overflow: hidden;
+  background: white;
+}
+#fp-scroll {
+  height: clamp(380px, 62vh, 780px);
+  overflow: auto;
+  background-color: #e4eceb;
+  background-image: linear-gradient(#d2dedd 1px, transparent 1px),
+    linear-gradient(90deg, #d2dedd 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+#fp-world {
+  overflow: hidden;
+}
+#fp-world,
+#fp-canvas {
+  position: relative;
+}
+#fp-canvas {
+  transform-origin: top left;
+}
+#fp-canvas svg,
+#fp-canvas img {
+  position: absolute;
+  inset: 0;
+}
+.fp-room {
+  fill: #fffc;
+  stroke: #496e72;
+  stroke-width: 3;
+}
+.fp-background .fp-room {
+  fill: #ffffff28;
+}
+.fp-room-name {
+  fill: #294b52;
+  font: 600 16px system-ui;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+}
+.fp-pin,
+.fp-link {
+  position: absolute;
+  margin: 0;
+  text-align: left;
+  line-height: 1.15;
+  background: white;
+  color: #20364a;
+  border: 1px solid #7c999c;
+  border-left: 4px solid #70848d;
+  border-radius: 6px;
+  padding: 5px 8px;
+  width: 140px;
+  min-height: 44px;
+  box-shadow: 0 2px 4px #21364218;
+}
+.fp-pin strong,
+.fp-pin small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fp-pin small {
+  font-size: 11px;
+  margin-top: 3px;
+}
+.fp-pin[data-active='true'] {
+  border-left-color: #12816c;
+  background: #eefaf4;
+}
+.fp-pin[aria-pressed='true'] {
+  outline: 3px solid var(--blue);
+  z-index: 2;
+}
+.fp-link {
+  width: auto;
+  background: #e6eefb;
+  color: #24478c;
+}
+#fp-panel {
+  border-left: 1px solid var(--line);
+  padding: 16px;
+  max-height: 70vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#fp-panel h3 {
+  margin: 0 0 10px;
+}
+#fp-panel h4 {
+  margin: 15px 0 5px;
+}
+#fp-panel select,
+#fp-panel input {
+  max-width: 100%;
+  font: inherit;
+}
+#fp-panel select {
+  width: 100%;
+  margin-bottom: 6px;
+}
+#fp-panel button,
+.map-tools button {
+  min-height: 38px;
+}
+.fp-actions {
+  margin-bottom: 10px;
+}
+.fp-hint {
+  font-size: 0.92rem;
+}
+#fp-status {
+  min-height: 1.5em;
+}
+.icon-map {
+  --icon-color: linear-gradient(145deg, #6ba7ab, #36676a);
+  color: white;
+}
+#floor-plan [hidden] {
+  display: none;
+}
+@media (max-width: 720px) {
+  .map-workspace {
+    grid-template-columns: 1fr;
+  }
+  #fp-panel {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    max-height: none;
+  }
+  #fp-scroll {
+    height: 42vh;
+    min-height: 260px;
+  }
+  .dock-link {
+    min-width: 0;
+    width: 16%;
+  }
+  .dock-icon {
+    max-width: 100%;
+  }
+  .map-toolbar {
+    gap: 8px;
+  }
+}
+.fp-editing .fp-pin {
+  touch-action: none;
+  cursor: grab;
+}

@@ -27,8 +27,14 @@ async def main():
                 try:
                     await unit.update()
                     for item in [unit, *unit.children]:
-                        records.append(dict(id=item.device_id, name=item.alias, ip=unit.host,
-                                            type=item.model, status="on" if item.is_on else "off"))
+                        record = dict(id=item.device_id, name=item.alias, ip=unit.host,
+                                      type=item.model, status="on" if item.is_on else "off")
+                        info = getattr(item, "sys_info", None)
+                        if isinstance(info, dict):
+                            room = info.get("room_name") or info.get("roomName")
+                            if isinstance(room, str) and room.strip():
+                                record["room"] = room.strip()
+                        records.append(record)
                 except AuthenticationError:
                     locked.add(unit.host)
                 except Exception:

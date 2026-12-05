@@ -14,6 +14,7 @@ export interface trigger {
 export interface device {
   id: string;
   status: string;
+  room?: string;
   protocol?: 'smart';
   onACPower: boolean;
   name: string;

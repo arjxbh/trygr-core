@@ -30,6 +30,8 @@ function showSection(id) {
       link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  if (active === 'floor-plan')
+    document.dispatchEvent(new Event('trygr-map-open'));
   if (location.hash !== `#${active}`)
     history.replaceState(null, '', `#${active}`);
 }

@@ -1,3 +1,4 @@
+import { FloorPlanStore } from './floorPlan';
 import { readFile } from 'node:fs/promises';
 import { open, stat } from 'node:fs/promises';
 import { eufyStateDir } from '../model/eufyWrapper';
@@ -141,8 +142,11 @@ export function startDashboard(
   switchLocks: SwitchLockService,
 ) {
   const router = new Router();
+  const floorPlans = new FloorPlanStore(process.cwd());
   for (const [route, file, type] of [
     ['/', 'index.html', 'html'],
+    ['/floor-plan.js', 'floor-plan.js', 'application/javascript'],
+    ['/floor-plan.css', 'floor-plan.css', 'css'],
     ['/dashboard.js', 'dashboard.js', 'application/javascript'],
     ['/dashboard.css', 'dashboard.css', 'css'],
   ]) {
@@ -202,6 +206,100 @@ export function startDashboard(
       throw error;
     }
   });
+  router.use('/floor-plan', async (ctx, next) => {
+    if (
+      ctx.method === 'POST' &&
+      (ctx.get('X-Trygr-Map') !== '1' ||
+        (ctx.get('Origin') && ctx.get('Origin') !== ctx.origin))
+    )
+      ctx.throw(403);
+    await next();
+  });
+  router.get('/floor-plan', async (ctx) => {
+    ctx.body = floorPlans.current(await triggers.deviceCache.listDevices());
+  });
+  router.post('/floor-plan', (ctx) => {
+    const body = (
+      ctx.request as { body?: { revision?: string | null; layout?: unknown } }
+    ).body;
+    try {
+      const saved = floorPlans.save(body?.revision, body?.layout);
+      if (!saved) {
+        ctx.status = 409;
+        ctx.body = {
+          error:
+            'Another browser saved changes. Cancel these edits to load the latest layout.',
+        };
+        return;
+      }
+      ctx.body = saved;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code) throw error;
+      ctx.status = 400;
+      ctx.body = {
+        error: error instanceof Error ? error.message : 'Invalid layout',
+      };
+    }
+  });
+  router.post('/floor-plan/images', async (ctx) => {
+    if (!ctx.is('image/png', 'image/jpeg')) return ctx.throw(415);
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    for await (const chunk of ctx.req) {
+      bytes += chunk.length;
+      if (bytes > 8 * 1024 * 1024) return ctx.throw(413);
+      chunks.push(Buffer.from(chunk));
+    }
+    try {
+      ctx.body = { key: floorPlans.storeImage(Buffer.concat(chunks)) };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code) throw error;
+      ctx.throw(400, 'Invalid image');
+    }
+  });
+  router.get('/floor-plan/images/:key', async (ctx) => {
+    if (!/^[a-f0-9]{64}\.(jpg|png)$/.test(ctx.params.key))
+      return ctx.throw(404);
+    try {
+      ctx.body = await readFile(floorPlans.imagePath(ctx.params.key));
+      ctx.type = ctx.params.key.endsWith('png') ? 'png' : 'jpg';
+      ctx.set('Cache-Control', 'private, max-age=31536000, immutable');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') ctx.throw(404);
+      throw error;
+    }
+  });
+  router.post('/floor-plan/switch', async (ctx) => {
+    const { id, state } =
+      (ctx.request as { body?: { id?: string; state?: 'on' | 'off' } }).body ??
+      {};
+    if (typeof id !== 'string' || (state !== 'on' && state !== 'off'))
+      return ctx.throw(400);
+    const device = (await triggers.deviceCache.listDevices()).find(
+      (d) => d.id === id,
+    );
+    if (!device || !triggers.supportsSwitchControl(device))
+      return ctx.throw(400, 'Switch unavailable');
+    if (
+      (await switchLocks.list()).some(
+        (lock) => lock.deviceId === id && lock.state !== state,
+      )
+    ) {
+      ctx.status = 409;
+      ctx.body = { error: 'Release the switch lock in Device cache first.' };
+      return;
+    }
+    try {
+      await triggers.setDeviceState(id, state);
+      ctx.body = { state: await triggers.getDeviceSwitchState(id) };
+    } catch {
+      ctx.status = 502;
+      ctx.body = {
+        error:
+          'Could not confirm the switch state. Check the device connection.',
+      };
+    }
+  });
   router.get('/devices', async (ctx) => {
     ctx.body = (await triggers.deviceCache.listDevices()).map((device) => ({
       id: device.id,
@@ -212,6 +310,8 @@ export function startDashboard(
       lastUpdated: device.lastUpdated,
       batteryPercent: device.batteryPercent,
       mapUpdated: device.mapUpdated,
+      switchable: triggers.supportsSwitchControl(device),
+      room: device.room,
       lockable: switchLocks.supports(device),
     }));
   });

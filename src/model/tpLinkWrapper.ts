@@ -244,6 +244,10 @@ export class KasaWrapper {
       : unit.sysInfo.brightness;
     return {
       id: unit.id,
+      room:
+        'roomName' in unit.sysInfo && typeof unit.sysInfo.roomName === 'string'
+          ? unit.sysInfo.roomName
+          : undefined,
       name: unit.alias,
       ip: unit.host,
       port: unit.port,

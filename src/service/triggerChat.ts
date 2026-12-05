@@ -9,17 +9,7 @@ import { readSetting } from '../config/secrets';
 export async function chatInventory(triggers: TriggerService) {
   const devices = await triggers.deviceCache.listDevices();
   const targets = devices
-    .filter(
-      (d) =>
-        triggers.supportsSwitchLock(d) &&
-        // The Node Kasa controller checks the native endpoint ID. MAC-only
-        // records from Python discovery cannot pass that check.
-        !(
-          d.vendor === 'kasa' &&
-          d.protocol === 'smart' &&
-          /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(d.id)
-        ),
-    )
+    .filter((d) => triggers.supportsSwitchControl(d))
     .map(({ id, name }) => ({ id, name }));
   const events = devices
     .filter((d) => d.vendor === 'ring')

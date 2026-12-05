@@ -382,6 +382,17 @@ export class TriggerService {
     this.logger.warn('Lighting target unavailable or ambiguous');
   }
 
+  supportsSwitchControl(device: device) {
+    return (
+      this.supportsSwitchLock(device) &&
+      !(
+        device.vendor === 'kasa' &&
+        device.protocol === 'smart' &&
+        /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(device.id)
+      )
+    );
+  }
+
   supportsSwitchLock(device: device) {
     if (device.id.startsWith('matter:')) return Boolean(this.matter);
     const adapter = this.wrappers.find(

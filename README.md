@@ -89,7 +89,7 @@ Run `curl -sS http://127.0.0.1:3333/brmesh` on the Mac. Use a light's returned `
 
 ### Device dashboard
 
-The [floor plan design proposal](FLOOR_PLAN.md) describes a 2D property view, an editor for placing devices, and an optional Android walkthrough workflow.
+Open **Floor plan** to view the local device map. On first discovery Trygr generates an approximate layout using cached room assignments, or one **My space** room if none are available. Select a pin to inspect its reported state or operate a supported switch. **Edit layout** lets you add floors, draw rooms, place devices, and use a local PNG, JPEG, or Eufy snapshot as a background. **Save layout** shares your edits across browsers. The bridge keeps `floor-plan.json` and `floor-plan-images/` in its working state directory. [Floor plan guide](FLOOR_PLAN.md)
 
 Open the Mac mini's hostname on port 3334 from the home LAN. The dashboard shows cached devices, last known states, observation times and saved Trygrs. Refresh cache requests fresh Kasa and Ring observations. Older entries stay visible with their original timestamps when devices cannot be reached. Integrations that keep separate inventories appear only if they publish to the device cache.
 
